@@ -1478,7 +1478,13 @@ DynamicImport-Package: org.jboss.weld.*
                 <dependency>
                     <groupId>io.smallrye.reactive</groupId>
                     <artifactId>mutiny</artifactId>
-                    <version>3.0.1</version>
+                    <version>3.3.1</version>
+                    <type>jar</type>
+                </dependency>
+                <dependency>
+                    <groupId>org.jctools</groupId>
+                    <artifactId>jctools-core</artifactId>
+                    <version>4.0.7</version>
                     <type>jar</type>
                 </dependency>
             </dependencies>
