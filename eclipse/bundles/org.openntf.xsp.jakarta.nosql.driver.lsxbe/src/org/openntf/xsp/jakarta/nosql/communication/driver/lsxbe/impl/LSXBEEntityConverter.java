@@ -268,7 +268,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 				} catch(NotesException e) {
 					throw new UncheckedNotesException(e);
 				}
-			});
+			})
+			.onClose(iter::close);
 		if(limit > 0) {
 			result = result.limit(limit);
 		}
