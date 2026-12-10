@@ -15,6 +15,7 @@
 		<rule groupId="org.jboss.resteasy" artifactId="resteasy-*">
 			<ignoreVersions>
 				<ignoreVersion type="exact">7.0.5.Final</ignoreVersion>
+				<ignoreVersion type="exact">7.0.6.Final</ignoreVersion>
 			</ignoreVersions>
 		</rule>
 		<!--
@@ -29,6 +30,14 @@
 			We want this commons-io version specifically for Verse compatibility.
 		-->
 		<rule groupId="commons-io" artifactId="commons-io">
+			<ignoreVersions>
+				<ignoreVersion type="regex">.*</ignoreVersion>
+			</ignoreVersions>
+		</rule>
+		<!--
+			This is present only for Notes.jar compilation needs.
+		-->
+		<rule groupId="org.glassfish.corba" artifactId="glassfish-corba-omgapi">
 			<ignoreVersions>
 				<ignoreVersion type="regex">.*</ignoreVersion>
 			</ignoreVersions>
