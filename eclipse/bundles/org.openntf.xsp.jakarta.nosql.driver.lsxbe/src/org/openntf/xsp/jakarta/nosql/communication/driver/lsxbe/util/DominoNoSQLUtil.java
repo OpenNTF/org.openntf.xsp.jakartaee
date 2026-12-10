@@ -18,7 +18,6 @@ package org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.System.Logger;
-import java.lang.System.Logger.Level;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -62,7 +61,6 @@ import lotus.domino.ViewEntry;
  */
 public enum DominoNoSQLUtil {
 	;
-	private static final Logger log = System.getLogger(DominoNoSQLUtil.class.getPackageName());
 
 	/**
 	 * Optional setting for a directory to be returned by {@link #getTempDirectory()} instead
@@ -86,6 +84,24 @@ public enum DominoNoSQLUtil {
 	 * The character used to indicate the end of a special-text block
 	 */
 	public static final char SPECIAL_TEXT_END = (char) 160;
+
+	private static final int ASCII_START = 48;
+
+	private static final String[] SMALL_INTEGERS = new String[100];
+	private static final int[][] ONE_CHOICE = new int[1][];
+	private static final int[][] TWO_CHOICES = new int[2][];
+	private static final int[][] THREE_CHOICES = new int[3][];
+	static {
+		for (int i = 0; i < SMALL_INTEGERS.length; i++) {
+			SMALL_INTEGERS[i] = Integer.toString(i);
+		}
+		ONE_CHOICE[0] = new int[2];
+		TWO_CHOICES[0] = new int[2];
+		TWO_CHOICES[1] = new int[2];
+		THREE_CHOICES[0] = new int[2];
+		THREE_CHOICES[1] = new int[2];
+		THREE_CHOICES[2] = new int[2];
+	}
 
 	/**
 	 * Returns an appropriate temp directory for the system. On Windows, this is
@@ -389,64 +405,64 @@ public enum DominoNoSQLUtil {
 		if (!(columnValue instanceof String)) {
 			return columnValue;
 		}
-		String result = (String) columnValue;
+
+		final String columnVal = (String) columnValue;
 
 		// First, find the start and end of the special text
-		int start_pos = result.indexOf(SPECIAL_TEXT_START);
+		int start_pos = columnVal.indexOf(SPECIAL_TEXT_START);
 		if (start_pos < 0) {
-			return result;
+			// No special text
+			return columnValue;
 		}
-		int end_pos = result.indexOf(SPECIAL_TEXT_END);
-		if (end_pos < 0) {
-			return result;
+		int toIndex = columnVal.indexOf(SPECIAL_TEXT_END, start_pos);
+		if (toIndex < 0) {
+			// No special text
+			return columnValue;
 		}
-		log.log(Level.TRACE, () -> MessageFormat.format("Performing specialTextDecode for value \"{0}\"", columnValue)); //$NON-NLS-1$
 
-		// This is just in case things get out of hand - no need to have broken code
-		// result in an infinite loop on the server
-		int loopStopper = 1;
-		while (start_pos > -1 && end_pos > start_pos && loopStopper < 100) {
-			loopStopper++;
+		StringBuilder result = new StringBuilder(columnVal.length());
 
-			// "working" holds the text we're going to replace, minus the delimiters
-			// "result" holds the text we're going to replace working and the delimiters
-			// with
-			String working = result.substring(start_pos + 1, end_pos);
-			String midResult = ""; //$NON-NLS-1$
-			String[] choices;
+		result.append(columnVal, 0, start_pos);
+
+		String position = null;
+		while (start_pos > -1 && toIndex > start_pos) {
+			int[][] choices;
 			int parameterCount;
 
-			switch (working.charAt(0)) {
+			int fromIndex = start_pos + 1;
+			switch (columnVal.charAt(fromIndex)) {
 				case 'C':
 					// @DocChildren
-					parameterCount = Integer.parseInt(working.substring(1, 2));
-					int childCount = viewEntry.getChildCount();
+					parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
+					final int childCount = viewEntry.getChildCount();
 					switch (parameterCount) {
 						case 0:
-							midResult = Integer.toString(childCount);
+							result.append(childCount);
 							break;
 						case 1:
-							midResult = strRight(working, "=").replace("%", Integer.toString(childCount)); //$NON-NLS-1$ //$NON-NLS-2$
+							int eqIndex = columnVal.indexOf('=', fromIndex);
+							appendReplacing(columnVal, eqIndex + 1, toIndex, '%', toString(childCount),
+									result);
 							break;
 						case 2:
-							choices = parseChoices(working);
+							choices = parseChoices(columnVal, fromIndex + 1);
 
 							if (childCount == 0) {
-								midResult = choices[0].replace("%", "0"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[0], 0, result);
 							} else {
-								midResult = choices[1].replace("%", Integer.toString(childCount)); //$NON-NLS-1$
+								interpolateChoice(columnVal, choices[1], childCount, result);
 							}
 
 							break;
 						case 3:
-							choices = parseChoices(working);
+							choices = parseChoices(columnVal, fromIndex + 1);
 
 							if (childCount == 0) {
-								midResult = choices[0].replace("%", "0"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[0], 0, result);
 							} else if (childCount == 1) {
-								midResult = choices[1].replace("%", "1"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[1], 1, result);
 							} else {
-								midResult = choices[2].replace("%", Integer.toString(childCount)); //$NON-NLS-1$
+								interpolateChoice(columnVal, choices[2], childCount, result);
 							}
 
 							break;
@@ -454,44 +470,51 @@ public enum DominoNoSQLUtil {
 					break;
 				case 'D':
 					// @DocDescendants
-					parameterCount = Integer.parseInt(working.substring(1, 2));
-					int descendantCount = viewEntry.getDescendantCount();
+					parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
+					final int descendantCount = viewEntry.getDescendantCount();
 					switch (parameterCount) {
 						case 0:
-							midResult = Integer.toString(descendantCount);
+							result.append(toString(descendantCount));
 							break;
 						case 1:
-							midResult = strRight(working, "=").replace("%", Integer.toString(descendantCount)); //$NON-NLS-1$ //$NON-NLS-2$
+							int eqIndex = columnVal.indexOf('=', fromIndex);
+							appendReplacing(columnVal, eqIndex + 1, toIndex, '%',
+									toString(descendantCount),
+									result);
 							break;
-						case 2:
-							choices = parseChoices(working);
+						case 2: {
+							// Format: D2;0=opt 1;1=opt 2
+							choices = parseChoices(columnVal, fromIndex + 1);
 
 							if (descendantCount == 0) {
-								midResult = choices[0].replace("%", "0"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[0], descendantCount, result);
 							} else {
-								midResult = choices[1].replace("%", Integer.toString(descendantCount)); //$NON-NLS-1$
+								interpolateChoice(columnVal, choices[1], descendantCount, result);
 							}
 
 							break;
-						case 3:
-							choices = parseChoices(working);
+						}
+						case 3: {
+							// Format: D2;0=opt 1;1=opt 2;2=opt 3
+							choices = parseChoices(columnVal, fromIndex + 1);
 
 							if (descendantCount == 0) {
-								midResult = choices[0].replace("%", "0"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[0], descendantCount, result);
 							} else if (descendantCount == 1) {
-								midResult = choices[1].replace("%", "1"); //$NON-NLS-1$ //$NON-NLS-2$
+								interpolateChoice(columnVal, choices[1], descendantCount, result);
 							} else {
-								midResult = choices[2].replace("%", Integer.toString(descendantCount)); //$NON-NLS-1$
+								interpolateChoice(columnVal, choices[2], descendantCount, result);
 							}
 
 							break;
+						}
 					}
 					break;
 				case 'H':
 					// @DocLevel
-					midResult = Integer.toString(viewEntry.getIndentLevel() + 1);
+					result.append(viewEntry.getIndentLevel() + 1);
 					break;
-				case 'A':
+				case 'A': {
 					// @DocNumber
 					/*
 					 * Three forms:
@@ -504,53 +527,98 @@ public enum DominoNoSQLUtil {
 					 * multi-character string, but
 					 * displays it as just the string, not the doc level
 					 */
-					parameterCount = Integer.parseInt(working.substring(1, 2));
+					parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
+					position = position != null ? position : viewEntry.getPosition('.');
 					switch (parameterCount) {
 						case 0:
-							midResult = viewEntry.getPosition('.');
+							result.append(position);
 							break;
 						case 1:
-							String delimiter = strRight(working, "="); //$NON-NLS-1$
-							if (delimiter.length() == 0) {
-								midResult = strRightBack(viewEntry.getPosition('.'), "."); //$NON-NLS-1$
-							} else if (delimiter.length() > 1) {
-								// Mimic formula's weird behavior for multi-character strings
-								midResult = delimiter;
-							} else {
-								midResult = viewEntry.getPosition(delimiter.charAt(0));
+							int eqIndex = columnVal.indexOf('=', fromIndex);
+							switch (toIndex - eqIndex - 1) {
+								case 0:
+									int lastDot = position.lastIndexOf('.');
+									if (lastDot > -1) {
+										result.append(position, lastDot, position.length());
+									} else {
+										result.append(position);
+									}
+									break;
+								case 1:
+									char delim = columnVal.charAt(eqIndex + 1);
+									if (delim == '.') {
+										result.append(position);
+									} else {
+										result.append(position.replace('.', delim));
+									}
+									break;
+								default:
+									// Mimic formula's weird behavior for multi-character strings
+									result.append(columnVal, eqIndex + 1, toIndex);
+									break;
 							}
 							break;
 					}
 					break;
-				case 'J':
+				}
+				case 'J': {
 					// @DocParentNumber
 					// Same as above, just for the parent, so do the same thing and chomp off the
 					// last bit
+					position = position != null ? position : viewEntry.getPosition('.');
 					if (viewEntry.getIndentLevel() == 0) {
-						midResult = ""; //$NON-NLS-1$
+						// Blank
 					} else {
-						parameterCount = Integer.parseInt(working.substring(1, 2));
+						parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
 						switch (parameterCount) {
-							case 0:
-								midResult = strLeftBack(viewEntry.getPosition('.'), "."); //$NON-NLS-1$
+							case 0: {
+								int lastDot = position.lastIndexOf('.');
+								if (lastDot > -1) {
+									result.append(position, 0, lastDot);
+								}
 								break;
+							}
 							case 1:
-								String delimiter = strRight(working, "="); //$NON-NLS-1$
-								if (delimiter.length() == 0) {
-									midResult = strRightBack(strLeftBack(viewEntry.getPosition('.'), "."), "."); //$NON-NLS-1$
-								} else if (delimiter.length() > 1) {
-									// Mimic formula's weird behavior for multi-character strings
-									midResult = delimiter;
-								} else {
-									midResult = strLeftBack(viewEntry.getPosition(delimiter.charAt(0)), delimiter);
+								int eqIndex = columnVal.indexOf('=', fromIndex);
+								switch (toIndex - eqIndex - 1) {
+									case 0: {
+										int lastDot = position.lastIndexOf('.');
+										if (lastDot > -1) {
+											int prevDot = position.lastIndexOf('.', lastDot - 1);
+											if (prevDot > -1) {
+												result.append(position, prevDot + 1, lastDot);
+											} else {
+												result.append(position, 0, lastDot);
+											}
+										}
+										break;
+									}
+									case 1: {
+										int lastDot = position.lastIndexOf('.');
+										if (lastDot > -1) {
+											String parentPos = position.substring(0, lastDot);
+											char delim = columnVal.charAt(eqIndex + 1);
+											if (delim == '.') {
+												result.append(parentPos);
+											} else {
+												result.append(parentPos.replace('.', delim));
+											}
+										}
+										break;
+									}
+									default:
+										// Mimic formula's weird behavior for multi-character strings
+										result.append(columnVal, eqIndex + 1, toIndex);
+										break;
 								}
 								break;
 						}
 					}
 					break;
+				}
 				case 'B':
 					// @DocSiblings
-					midResult = Integer.toString(viewEntry.getSiblingCount());
+					result.append(toString(viewEntry.getSiblingCount()));
 					break;
 				case 'I':
 					// @IsCategory
@@ -564,18 +632,24 @@ public enum DominoNoSQLUtil {
 					 * @IsCategory(string1, string 2) - string1 if it's a category, string2
 					 * otherwise
 					 */
-					parameterCount = Integer.parseInt(working.substring(1, 2));
+					parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
 					switch (parameterCount) {
 						case 0:
-							midResult = viewEntry.isCategory() ? "*" : ""; //$NON-NLS-1$ //$NON-NLS-2$
+							if (viewEntry.isCategory()) {
+								result.append('*');
+							}
 							break;
 						case 1:
-							midResult = viewEntry.isCategory() ? strRight(working, "=") : ""; //$NON-NLS-1$ //$NON-NLS-2$
+							if (viewEntry.isCategory()) {
+								int eqIndex = columnVal.indexOf('=', fromIndex + 1);
+								result.append(columnVal, eqIndex + 1, toIndex);
+							}
 							break;
 						case 2:
-							choices = parseChoices(working);
+							choices = parseChoices(columnVal, fromIndex + 1);
 
-							midResult = viewEntry.isCategory() ? choices[0] : choices[1];
+							int[] choice = viewEntry.isCategory() ? choices[0] : choices[1];
+							result.append(columnVal, choice[0], choice[1]);
 
 							break;
 					}
@@ -584,61 +658,131 @@ public enum DominoNoSQLUtil {
 				case 'G':
 					// @IsExpandable
 					// This is a UI function that changes based on the expanded/collapsed state of
-					// the entry in
-					// the Notes client. This kind of behavior could be better done without
-					// @functions on the web,
-					// so it's not really worth implementing
-					midResult = ""; //$NON-NLS-1$
+					// the entry
+					// in the Notes client. This kind of behavior could be better done without
+					// @functions
+					// on the web, so it's not really worth implementing
+
+					// Blank
 					break;
 				default:
-					midResult = working;
+					result.append(columnVal, fromIndex, toIndex);
 					break;
 			}
 
-			result = result.replace(SPECIAL_TEXT_START + working + SPECIAL_TEXT_END, midResult);
+			start_pos = columnVal.indexOf(SPECIAL_TEXT_START, toIndex + 1);
+			if (start_pos == -1) {
+				break;
+			}
 
-			start_pos = result.indexOf(SPECIAL_TEXT_START);
-			end_pos = result.indexOf(SPECIAL_TEXT_END);
+			// Append any intermediary text
+			if (start_pos - toIndex > 1) {
+				result.append(columnVal, toIndex + 1, start_pos);
+			}
+
+			toIndex = columnVal.indexOf(SPECIAL_TEXT_END, start_pos);
 		}
+
+		// Append any remaining text
+		result.append(columnVal, toIndex + 1, columnVal.length());
 
 		return result;
 	}
 
-	private static String strRight(final String input, final String delimiter) {
-		return input.substring(input.indexOf(delimiter) + delimiter.length());
-	}
-
-	private static String strRightBack(final String input, final String delimiter) {
-		return input.substring(input.lastIndexOf(delimiter) + delimiter.length());
-	}
-
-	private static String strLeftBack(final String input, final String delimiter) {
-		return input.substring(0, input.lastIndexOf(delimiter));
-	}
-
-	private static String[] parseChoices(final String pattern) {
+	/**
+	 * Finds the start/end positions of the choices from the provided pattern.
+	 * 
+	 * @param pattern   the special-text pattern to parse
+	 * @param fromIndex the starting point to parse
+	 * @return an array of two-element int arrays representing the choices
+	 */
+	private static int[][] parseChoices(final String pattern, int fromIndex) {
 		// First character is a type code, and is then followed by a single integer
 		// indicating number of choices.
 		// Each of those is a Pascal-ish string like "<len>=<value>" with semicolons
 		// delimiting them
 		// e.g.: D2;5=opt 1;5=opt 2;5=opt 3
 
-		final int choiceCount = Integer.parseInt(pattern.substring(1, 2));
-		final String[] result = new String[choiceCount];
+		final int choiceCount = pattern.charAt(fromIndex) - ASCII_START;
+		final int[][] result;
+		switch (choiceCount) {
+			case 1:
+				result = ONE_CHOICE;
+				break;
+			case 2:
+				result = TWO_CHOICES;
+				break;
+			case 3:
+				result = THREE_CHOICES;
+				break;
+			default:
+				result = new int[choiceCount][];
+		}
 
-		String working = pattern.substring(3);
+		int workingBase = fromIndex + 2;
 		for (int i = 0; i < choiceCount; i++) {
-			final int eqIndex = working.indexOf('=');
-			final int choiceLen = Integer.parseInt(working.substring(0, eqIndex));
-			final String choice = working.substring(eqIndex + 1, eqIndex + 1 + choiceLen);
-			result[i] = choice;
+			final int eqIndex = pattern.indexOf('=', workingBase);
+			final int choiceLen = parseInt(pattern, workingBase, eqIndex);
+			result[i][0] = eqIndex + 1;
+			result[i][1] = eqIndex + 1 + choiceLen;
 
 			// Move past the next semicolon
 			if (i < choiceCount - 1) {
-				working = working.substring(eqIndex + 1 + choiceLen + 1);
+				workingBase = eqIndex + 1 + choiceLen + 1;
 			}
 		}
 
 		return result;
+	}
+
+	private static void interpolateChoice(String working, int[] choice, int count,
+			StringBuilder result) {
+		if (count < 10) {
+			char newVal = (char) (count + ASCII_START);
+			for (int i = choice[0]; i < choice[1]; i++) {
+				char c = working.charAt(i);
+				result.append(c == '%' ? newVal : c);
+			}
+		} else {
+			String choiceText = working.substring(choice[0], choice[1]);
+			choiceText = choiceText.replace("%", toString(count));
+			result.append(choiceText);
+		}
+	}
+
+	static int parseInt(String working, int startPos, int endPos) {
+		if (endPos - startPos == 1) {
+			return (int) (working.charAt(startPos) - ASCII_START);
+		} else {
+			int result = 0;
+			for (int i = startPos; i < endPos; i++) {
+				result = result * 10 + (working.charAt(i) - ASCII_START);
+			}
+			return result;
+		}
+	}
+
+	private static void appendReplacing(String working, int startPos, int endPos, char needle,
+			String newNeedle, StringBuilder result) {
+		int workingStart = startPos;
+		while (true) {
+			int needlePos = working.indexOf(needle, workingStart);
+			if (needlePos > -1) {
+				result.append(working, workingStart, needlePos);
+				result.append(newNeedle);
+				workingStart = needlePos + 1;
+			} else {
+				// Append the rest
+				result.append(working, workingStart, endPos);
+				return;
+			}
+		}
+	}
+
+	private static String toString(int i) {
+		if (i >= 0 && i < SMALL_INTEGERS.length) {
+			return SMALL_INTEGERS[i];
+		}
+		return Integer.toString(i);
 	}
 }
