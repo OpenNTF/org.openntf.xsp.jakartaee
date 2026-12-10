@@ -927,13 +927,6 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				return consumer.apply(entries, limit, didSkip, false);
 			}
 
-			// Override anything above if we were told to get a single view entry
-			if(viewQuery != null && viewQuery.getKey() != null) {
-				if(singleResult) {
-					limit = 1;
-				}
-			}
-
 			boolean didKey = false;
 			ViewNavigator nav;
 			String category = viewQuery == null ? null : viewQuery.getCategory();

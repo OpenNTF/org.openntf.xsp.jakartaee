@@ -208,12 +208,13 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		view.recycle(columns);
 
 		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
+		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
 
 		ViewNavigatorIterator iter = new ViewNavigatorIterator(nav, docsOnly, didSkip, didKey);
 		Stream<CommunicationEntity> result = iter.stream()
 			.map(entry -> {
 				try {
-					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText);
+					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames);
 				} catch(NotesException e) {
 					throw new UncheckedNotesException(e);
 				}
@@ -259,12 +260,13 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		view.recycle(columns);
 
 		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
+		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
 
 		ViewEntryCollectionIterator iter = new ViewEntryCollectionIterator(entries, didSkip);
 		Stream<CommunicationEntity> result = iter.stream()
 			.map(entry -> {
 				try {
-					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText);
+					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames);
 				} catch(NotesException e) {
 					throw new UncheckedNotesException(e);
 				}
@@ -431,18 +433,14 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		view.recycle(columns);
 
 		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
+		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
 
-		return convertViewEntryInner(view.getParent(), viewEntry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText);
+		return convertViewEntryInner(view.getParent(), viewEntry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames);
 	}
 
-	private CommunicationEntity convertViewEntryInner(final Database context, final ViewEntry entry, final List<String> columnNames, final List<String> columnFormulas, final String entityName, final Map<String, Class<?>> itemTypes, final EntityMetadata classMapping, boolean processSpecialText) throws NotesException {
+	private CommunicationEntity convertViewEntryInner(final Database context, final ViewEntry entry, final List<String> columnNames, final List<String> columnFormulas, final String entityName, final Map<String, Class<?>> itemTypes, final EntityMetadata classMapping, boolean processSpecialText, Map<String, String> normalizedFieldNames) throws NotesException {
 		Vector<?> columnValues = entry.getColumnValues();
 		try {
-
-			Set<String> modelFieldNames = classMapping == null ? null : classMapping.fieldsName()
-				.stream()
-				.filter(s -> !DominoConstants.FIELD_ID.equals(s))
-				.collect(Collectors.toSet());
 
 			List<Element> convertedEntry = new ArrayList<>(columnValues.size());
 
@@ -537,12 +535,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					continue; // Skip to the next column
 				default:
 					// Post-process for non-special names to match case
-					if(modelFieldNames != null) {
-						String fItemName = itemName;
-						itemName = modelFieldNames.stream()
-							.filter(fieldName -> fieldName.equalsIgnoreCase(fItemName))
-							.findFirst()
-							.orElse(null);
+					if(normalizedFieldNames != null) {
+						itemName = normalizedFieldNames.get(itemName);
 						if(itemName == null) {
 							continue;
 						}

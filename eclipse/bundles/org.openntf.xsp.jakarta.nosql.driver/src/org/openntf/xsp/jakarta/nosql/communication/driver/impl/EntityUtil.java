@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -37,6 +38,7 @@ import org.eclipse.jnosql.mapping.metadata.EntitiesMetadata;
 import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
 import org.eclipse.jnosql.mapping.metadata.FieldMetadata;
 import org.eclipse.jnosql.mapping.reflection.DefaultFieldMetadata;
+import org.openntf.xsp.jakarta.nosql.communication.driver.DominoConstants;
 import org.openntf.xsp.jakarta.nosql.mapping.extension.DocumentConfig;
 
 import jakarta.activation.MimetypesFileTypeMap;
@@ -110,6 +112,20 @@ public enum EntityUtil {
 				(Function<? super FieldMetadata, ? extends String>) FieldMetadata::name,
 				f -> getNativeField(f).getType()
 			));
+	}
+	
+	public static Map<String, String> getNormalizedItemNames(final EntityMetadata classMapping) {
+		if(classMapping == null) {
+			return null;
+		} else {
+			Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+			for(String name : classMapping.fieldsName()) {
+				if(!DominoConstants.FIELD_ID.equals(name)) {
+					result.put(name, name);
+				}
+			}
+			return result;
+		}
 	}
 
 	/**
