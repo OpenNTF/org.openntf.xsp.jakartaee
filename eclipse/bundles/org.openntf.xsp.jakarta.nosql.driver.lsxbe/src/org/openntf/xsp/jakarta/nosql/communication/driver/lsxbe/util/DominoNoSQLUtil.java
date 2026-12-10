@@ -17,7 +17,6 @@ package org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.System.Logger;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.nio.file.Paths;
