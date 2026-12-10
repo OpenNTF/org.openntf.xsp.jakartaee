@@ -26,6 +26,7 @@ import java.text.MessageFormat;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -158,10 +159,12 @@ public enum DominoNoSQLUtil {
 			DateTime dt = session.createDateTime(Date.from(inst));
 			dt.setAnyDate();
 			return dt;
+		} else if(value instanceof LocalDateTime ldt) {
+			Instant inst = ZonedDateTime.of(ldt, ZoneId.systemDefault()).toInstant();
+			return session.createDateTime(Date.from(inst));
 		} else if(value instanceof TemporalAccessor t) {
 			Instant inst = Instant.from(t);
-			DateTime dt = session.createDateTime(Date.from(inst));
-			return dt;
+			return session.createDateTime(Date.from(inst));
 		} else if(value == null) {
 			return null;
 		} else {
@@ -313,6 +316,13 @@ public enum DominoNoSQLUtil {
 			return session.createDateTime(Date.from(dt.toInstant()));
 		} catch(DateTimeException e) {
 		}
+		
+		// Special handling for LocalDateTime, as LocalDate and LocalTime lossily convert from them
+		if(time instanceof LocalDateTime ldt) {
+			Instant inst = ZonedDateTime.of(ldt, ZoneId.systemDefault()).toInstant();
+			return session.createDateTime(Date.from(inst));
+		}
+		
 		try {
 			LocalDate localDate = LocalDate.from(time);
 			Date date = Date.from(ZonedDateTime.of(localDate, LocalTime.now(), ZoneId.systemDefault()).toInstant());
