@@ -51,7 +51,7 @@ import jakarta.nosql.Column;
  * @author Jesse Gallagher
  * @since 2.9.0
  */
-@SuppressWarnings({ "removal", "deprecation" })
+@SuppressWarnings({ "removal", "deprecation", "unchecked" })
 public enum EntityUtil {
 	;
 	
@@ -69,6 +69,7 @@ public enum EntityUtil {
 	private static final Field fieldField;
 	
 	private static final Method osgiLookupMethod;
+	private static final List<ValueWriter<Object, Object>> NON_OSGI_WRITERS;
 	
 	static {
 		fieldField = AccessController.doPrivileged((PrivilegedAction<Field>)() -> {
@@ -93,6 +94,16 @@ public enum EntityUtil {
 				throw new RuntimeException(e);
 			}
 		});
+		
+		if(osgiLookupMethod == null) {
+			// Use the usual ServiceLoader
+			NON_OSGI_WRITERS = ServiceLoader.load(ValueWriter.class).stream()
+				.map(ServiceLoader.Provider::get)
+				.map(vw -> (ValueWriter<Object, Object>)vw)
+				.toList();
+		} else {
+			NON_OSGI_WRITERS = null;
+		}
 	}
 
 	public static EntityMetadata getClassMapping(final String entityName) {
@@ -168,14 +179,10 @@ public enum EntityUtil {
 		}
 	}
 	
-	@SuppressWarnings("unchecked")
+	
 	public static List<ValueWriter<Object, Object>> getValueWriters() {
 		if(osgiLookupMethod == null) {
-			// Use the usual ServiceLoader
-			return ServiceLoader.load(ValueWriter.class).stream()
-				.map(ServiceLoader.Provider::get)
-				.map(vw -> (ValueWriter<Object, Object>)vw)
-				.toList();
+			return NON_OSGI_WRITERS;
 		} else {
 			try {
 				return (List<ValueWriter<Object, Object>>)osgiLookupMethod.invoke(null, ValueWriter.class);

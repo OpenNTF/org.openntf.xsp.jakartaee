@@ -34,13 +34,13 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAccessor;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Vector;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 import java.util.zip.GZIPInputStream;
 
 import org.openntf.xsp.jakarta.nosql.mapping.extension.BooleanStorage;
@@ -192,12 +192,19 @@ public enum DominoNoSQLUtil {
 	 * @param value the value to convert
 	 * @return a stock-JDK object representing the value
 	 */
-	@SuppressWarnings("unchecked")
 	public static Object toJavaFriendly(final lotus.domino.Database context, final Object value, final Optional<BooleanStorage> optBoolean) {
-		if(value instanceof Iterable i) {
-			return StreamSupport.stream(i.spliterator(), false)
-				.map(val -> toJavaFriendly(context, val, optBoolean))
-				.collect(Collectors.toList());
+		if(value instanceof Collection c) {
+			List<Object> result = new ArrayList<>(c.size());
+			for(Object o : c) {
+				result.add(toJavaFriendly(context, o, optBoolean));
+			}
+			return result;
+		} else if(value instanceof Iterable i) {
+			List<Object> result = new ArrayList<>();
+			for(Object o : i) {
+				result.add(toJavaFriendly(context, o, optBoolean));
+			}
+			return result;
 		} else if(value instanceof DateTime dt) {
 			try {
 				return toTemporal(context, dt);
