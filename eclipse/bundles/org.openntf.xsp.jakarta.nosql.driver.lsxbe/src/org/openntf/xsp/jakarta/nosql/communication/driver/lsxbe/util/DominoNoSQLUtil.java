@@ -242,17 +242,25 @@ public enum DominoNoSQLUtil {
 				String timePart = dt.getTimeOnly();
 				if(datePart == null || datePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
-					tempDoc.replaceItemValue(ITEM_TEMPTIME, dt);
-					String iso = (String)dt.getParent().evaluate(FORMULA_TOISOTIME, tempDoc).get(0);
-					Instant inst = dt.toJavaDate().toInstant();
-					int nano = inst.getNano();
-					iso += "." + nano; //$NON-NLS-1$
-					return LocalTime.from(DateTimeFormatter.ISO_LOCAL_TIME.parse(iso));
+					try {
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();;
+						String iso = (String)dt.getParent().evaluate(FORMULA_TOISOTIME, tempDoc).get(0);
+						Instant inst = dt.toJavaDate().toInstant();
+						int nano = inst.getNano();
+						iso += "." + nano; //$NON-NLS-1$
+						return LocalTime.from(DateTimeFormatter.ISO_LOCAL_TIME.parse(iso));
+					} finally {
+						recycle(tempDoc);
+					}
 				} else if(timePart == null || timePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
-					tempDoc.replaceItemValue(ITEM_TEMPTIME, dt);
-					String iso = (String)dt.getParent().evaluate(FORMULA_TOISODATE, tempDoc).get(0);
-					return LocalDate.from(DateTimeFormatter.ISO_LOCAL_DATE.parse(iso));
+					try {
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();;
+						String iso = (String)dt.getParent().evaluate(FORMULA_TOISODATE, tempDoc).get(0);
+						return LocalDate.from(DateTimeFormatter.ISO_LOCAL_DATE.parse(iso));
+					} finally {
+						recycle(tempDoc);
+					}
 				} else {
 					return dt.toJavaDate().toInstant();
 				}
