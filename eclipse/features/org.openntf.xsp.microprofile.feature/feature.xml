@@ -264,7 +264,8 @@
 	<plugin id="org.openntf.org.eclipse.microprofile.health" version="0.0.0" unpack="false"/>
 	<plugin id="org.openntf.io.smallrye.health" version="0.0.0" unpack="false"/>
 	<plugin id="wrapped.io.smallrye.smallrye-health-api" version="0.0.0" unpack="false"/>
-	<plugin id="wrapped.io.smallrye.reactive.mutiny" version="0.0.0" unpack="false"/>
+	<plugin id="io.smallrye.mutiny" version="0.0.0" unpack="false"/>
+	<plugin id="org.jctools.core" version="0.0.0" unpack="false"/>
 	
 	<!-- Rest Client -->
 	<plugin id="org.openntf.xsp.microprofile.restclient" version="0.0.0" unpack="false"/>

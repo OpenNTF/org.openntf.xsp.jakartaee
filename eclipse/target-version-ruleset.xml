@@ -14,7 +14,8 @@
 		-->
 		<rule groupId="org.jboss.resteasy" artifactId="resteasy-*">
 			<ignoreVersions>
-				<ignoreVersion>7.0.5.Final</ignoreVersion>
+				<ignoreVersion type="exact">7.0.5.Final</ignoreVersion>
+				<ignoreVersion type="exact">7.0.6.Final</ignoreVersion>
 			</ignoreVersions>
 		</rule>
 		<!--
@@ -22,7 +23,7 @@
 		-->
 		<rule groupId="org.eclipse" artifactId="yasson">
 			<ignoreVersions>
-				<ignoreVersion>3.0.5</ignoreVersion>
+				<ignoreVersion type="exact">3.0.5</ignoreVersion>
 			</ignoreVersions>
 		</rule>
 		<!--
@@ -30,7 +31,15 @@
 		-->
 		<rule groupId="commons-io" artifactId="commons-io">
 			<ignoreVersions>
-				<ignoreVersion xsi:type="regex">.*</ignoreVersion>
+				<ignoreVersion type="regex">.*</ignoreVersion>
+			</ignoreVersions>
+		</rule>
+		<!--
+			This is present only for Notes.jar compilation needs.
+		-->
+		<rule groupId="org.glassfish.corba" artifactId="glassfish-corba-omgapi">
+			<ignoreVersions>
+				<ignoreVersion type="regex">.*</ignoreVersion>
 			</ignoreVersions>
 		</rule>
 	</rules>
