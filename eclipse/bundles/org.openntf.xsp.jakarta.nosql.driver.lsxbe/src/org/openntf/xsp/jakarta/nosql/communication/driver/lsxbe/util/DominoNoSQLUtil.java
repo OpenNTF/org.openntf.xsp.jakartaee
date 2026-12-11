@@ -739,7 +739,7 @@ public enum DominoNoSQLUtil {
 		// indicating number of choices.
 		// Each of those is a Pascal-ish string like "<len>=<value>" with semicolons
 		// delimiting them
-		// e.g.: D2;5=opt 1;5=opt 2;5=opt 3
+		// e.g.: D3;5=opt 1;5=opt 2;5=opt 3
 
 		final int choiceCount = pattern.charAt(fromIndex) - ASCII_START;
 		final int[][] result;
