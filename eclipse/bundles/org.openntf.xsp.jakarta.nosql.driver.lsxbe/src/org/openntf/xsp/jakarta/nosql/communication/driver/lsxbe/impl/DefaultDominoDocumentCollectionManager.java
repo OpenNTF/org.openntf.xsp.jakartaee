@@ -35,7 +35,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -65,6 +64,7 @@ import org.openntf.xsp.jakarta.nosql.communication.driver.ViewInfo;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.AbstractDominoDocumentCollectionManager;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.DQL;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.DQL.DQLTerm;
+import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityInfo;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityUtil;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.QueryConverter;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.QueryConverter.QueryConverterResult;
@@ -197,8 +197,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					}
 				});
 			try {
-				EntityMetadata mapping = EntityUtil.getClassMapping(entity.name());
-				entityConverter.convertNoSQLEntity(entity, false, target, mapping);
+				var entityInfo = EntityUtil.getEntityInfo(entity.name());
+				entityConverter.convertNoSQLEntity(entity, false, target, entityInfo);
 				if(computeWithForm) {
 					target.computeWithForm(false, false);
 				}
@@ -244,7 +244,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	public Stream<CommunicationEntity> select(final SelectQuery query) {
 		try {
 			String entityName = query.name();
-			EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+			var entityInfo = EntityUtil.getEntityInfo(entityName);
+			var mapping = entityInfo.entityMetadata();
 
 			QueryConverterResult queryResult = QueryConverter.select(query, mapping);
 
@@ -320,14 +321,14 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					}
 				}
 				
-				result = entityConverter.convertQRPViewDocuments(database, view, mapping);
+				result = entityConverter.convertQRPViewDocuments(database, view, entityInfo);
 
 			} else {
 				DominoQuery dominoQuery = database.createDominoQuery();
 				preFireQuery(dominoQuery, dqlQuery, mapping.type());
 				DocumentCollection docs = dominoQuery.execute(dqlQuery);
 				try {
-					result = entityConverter.convertDocuments(docs, mapping);
+					result = entityConverter.convertDocuments(docs, entityInfo);
 				} finally {
 					recycle(dominoQuery);
 				}
@@ -351,7 +352,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	public Stream<CommunicationEntity> viewEntryQuery(final String entityName, final String viewName, final PageRequest pagination,
 			final Sort sorts, final int maxLevel, final boolean docsOnly, final boolean processSpecialText, final ViewQuery viewQuery, final boolean singleResult) {
 		log.log(Level.TRACE, () -> MessageFormat.format("viewEntryQuery for {0} with processSpecialText {1}", viewName, processSpecialText));
-		EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+		var entityInfo = EntityUtil.getEntityInfo(entityName);
 
 		if(viewQuery != null && viewQuery.getKey() != null && singleResult) {
 			try {
@@ -372,7 +373,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 						return Stream.empty();
 					} else {
 						try {
-							return Stream.of(entityConverter.convertViewEntry(entityName, entry, mapping, processSpecialText));
+							return Stream.of(entityConverter.convertViewEntry(entityName, entry, entityInfo, processSpecialText));
 						} finally {
 							recycle(entry);
 						}
@@ -385,13 +386,13 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			}
 		}
 
-		return buildNavigtor(viewName, pagination, sorts, maxLevel, processSpecialText, viewQuery, singleResult, mapping,
+		return buildNavigtor(viewName, pagination, sorts, maxLevel, processSpecialText, viewQuery, singleResult, entityInfo,
 			(nav, limit, didSkip, didKey) -> {
 				try {
 					if(nav instanceof ViewNavigator vn) {
-						return entityConverter.convertViewEntries(entityName, vn, didSkip, didKey, limit, docsOnly, mapping, processSpecialText);
+						return entityConverter.convertViewEntries(entityName, vn, didSkip, didKey, limit, docsOnly, entityInfo, processSpecialText);
 					} else if(nav instanceof ViewEntryCollection vec) {
-						return entityConverter.convertViewEntries(entityName, vec, didSkip, didKey, limit, docsOnly, mapping, processSpecialText);
+						return entityConverter.convertViewEntries(entityName, vec, didSkip, didKey, limit, docsOnly, entityInfo, processSpecialText);
 					} else if(nav instanceof Base base) {
 						String baseStr = String.valueOf(base);
 						recycle(base);
@@ -410,7 +411,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	@Override
 	public Stream<CommunicationEntity> viewDocumentQuery(final String entityName, final String viewName, final PageRequest pagination,
 			final Sort sorts, final int maxLevel, final ViewQuery viewQuery, final boolean singleResult, final boolean distinct) {
-		EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+		var entityInfo = EntityUtil.getEntityInfo(entityName);
 
 		if(viewQuery != null && viewQuery.getKey() != null && singleResult) {
 			try {
@@ -431,9 +432,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					return Stream.empty();
 				} else {
 					try {
-						Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(mapping);
-						var fieldAnnotations = EntityUtil.getFieldAnnotations(mapping);
-						return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, mapping, itemTypes, fieldAnnotations)));
+						return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, entityInfo)));
 					} finally {
 						recycle(doc);
 					}
@@ -443,13 +442,13 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			}
 		}
 
-		return buildNavigtor(viewName, pagination, sorts, maxLevel, false, viewQuery, singleResult, mapping,
+		return buildNavigtor(viewName, pagination, sorts, maxLevel, false, viewQuery, singleResult, entityInfo,
 			(nav, limit, didSkip, didKey) -> {
 				try {
 					if(nav instanceof ViewNavigator vn) {
-						return entityConverter.convertViewDocuments(entityName, vn, didSkip, didKey, limit, distinct, mapping);
+						return entityConverter.convertViewDocuments(entityName, vn, didSkip, didKey, limit, distinct, entityInfo);
 					} else if(nav instanceof ViewEntryCollection vec) {
-						return entityConverter.convertViewDocuments(entityName, vec, didSkip, didKey, limit, distinct, mapping);
+						return entityConverter.convertViewDocuments(entityName, vec, didSkip, didKey, limit, distinct, entityInfo);
 					} else if(nav instanceof Base base) {
 						String baseStr = String.valueOf(base);
 						recycle(base);
@@ -887,7 +886,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	// *******************************************************************************
 
 	@SuppressWarnings("unchecked")
-	private <T> T buildNavigtor(final String viewName, final PageRequest pagination, final Sort<?> sorts, final int maxLevel, final boolean processSpecialText, final ViewQuery viewQuery, final boolean singleResult, final EntityMetadata mapping, final NavFunction<T> consumer) {
+	private <T> T buildNavigtor(final String viewName, final PageRequest pagination, final Sort<?> sorts, final int maxLevel, final boolean processSpecialText, final ViewQuery viewQuery, final boolean singleResult, final EntityInfo entityInfo, final NavFunction<T> consumer) {
 		try {
 			if(StringUtil.isEmpty(viewName)) {
 				throw new IllegalArgumentException("viewName cannot be empty");
@@ -898,7 +897,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			View view = database.getView(viewName);
 			Objects.requireNonNull(view, () -> "Unable to open view: " + viewName);
 			view.setAutoUpdate(false);
-			applySorts(view, sorts, mapping, viewQuery, pagination);
+			applySorts(view, sorts, entityInfo.entityMetadata(), viewQuery, pagination);
 
 			long limit = 0;
 			boolean didSkip = false;
@@ -949,7 +948,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			}
 			// Check if the class requests count data and skip reading if not.
 			// If special text needs processing, always read this data
-			if(!EntityUtil.needsCountData(mapping, processSpecialText)) {
+			if(!EntityUtil.needsCountData(entityInfo.entityMetadata(), processSpecialText)) {
 				nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 			}
 
@@ -1041,10 +1040,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				}
 	
 				// TODO consider checking the form
-				EntityMetadata entityMetadata = EntityUtil.getClassMapping(entityName);
-				Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(entityMetadata);
-				var fieldAnnotations = EntityUtil.getFieldAnnotations(entityMetadata);
-				List<Element> result = entityConverter.convertDominoDocument(doc, entityMetadata, itemTypes, fieldAnnotations);
+				var entityInfo = EntityUtil.getEntityInfo(entityName);
+				List<Element> result = entityConverter.convertDominoDocument(doc, entityInfo);
 				return Optional.of(CommunicationEntity.of(entityName, result));
 			} finally {
 				recycle(doc);
@@ -1211,8 +1208,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			entity.add(Element.of(DominoConstants.FIELD_ID, target.getUniversalID()));
 		}
 
-		EntityMetadata mapping = EntityUtil.getClassMapping(entity.name());
-		entityConverter.convertNoSQLEntity(entity, false, target, mapping);
+		var entityInfo = EntityUtil.getEntityInfo(entity.name());
+		entityConverter.convertNoSQLEntity(entity, false, target, entityInfo);
 
 		if(computeWithForm) {
 			target.computeWithForm(false, false);

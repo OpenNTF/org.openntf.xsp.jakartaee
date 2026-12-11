@@ -26,7 +26,6 @@ import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.UncheckedIOException;
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +64,7 @@ import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
 import org.eclipse.jnosql.mapping.metadata.FieldMetadata;
 import org.openntf.xsp.jakarta.nosql.communication.driver.DominoConstants;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.AbstractEntityConverter;
+import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityInfo;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityUtil;
 import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util.DocumentCollectionIterator;
 import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util.DominoNoSQLUtil;
@@ -126,15 +126,13 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 *
 	 * @param database the database containing the actual documents
 	 * @param docs the QRP generated view
-	 * @param classMapping the {@link EntityMetadata} instance for the target entity; may be {@code null}
+	 * @param entityInfo the {@link EntityInfo} instance for the target entity
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the view or documents
 	 */
-	public Stream<CommunicationEntity> convertQRPViewDocuments(final Database database, final View docs, final EntityMetadata classMapping) throws NotesException {
+	public Stream<CommunicationEntity> convertQRPViewDocuments(final Database database, final View docs, final EntityInfo entityInfo) throws NotesException {
 		ViewNavigator nav = docs.createViewNav();
 		ViewNavigatorIterator iter = new ViewNavigatorIterator(nav, false, false, false);
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
 		return iter.stream()
 			.map(entry -> {
 				try {
@@ -144,8 +142,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 						String noteId = (String)columnValues.get(columnValues.size()-1);
 						lotus.domino.Document doc = database.getDocumentByID(noteId.substring(2));
 						if(DominoNoSQLUtil.isValid(doc)) {
-							List<Element> documents = convertDominoDocument(doc, classMapping, itemTypes, fieldAnnotations);
-							String name = EntityUtil.getFormName(classMapping);
+							List<Element> documents = convertDominoDocument(doc, entityInfo);
+							String name = EntityUtil.getFormName(entityInfo.entityMetadata());
 							return CommunicationEntity.of(name, documents);
 						} else {
 							return null;
@@ -176,8 +174,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the view
 	 */
-	public Stream<CommunicationEntity> convertViewEntries(final String entityName, final ViewNavigator nav, final boolean didSkip, final boolean didKey, final long limit, final boolean docsOnly, final EntityMetadata classMapping, final boolean processSpecialText) throws NotesException {
-		if(!EntityUtil.needsCountData(classMapping, processSpecialText)) {
+	public Stream<CommunicationEntity> convertViewEntries(final String entityName, final ViewNavigator nav, final boolean didSkip, final boolean didKey, final long limit, final boolean docsOnly, final EntityInfo entityInfo, final boolean processSpecialText) throws NotesException {
+		if(!EntityUtil.needsCountData(entityInfo.entityMetadata(), processSpecialText)) {
 			nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 		}
 
@@ -195,15 +193,11 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		}
 		view.recycle(columns);
 
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
-
 		ViewNavigatorIterator iter = new ViewNavigatorIterator(nav, docsOnly, didSkip, didKey);
 		Stream<CommunicationEntity> result = iter.stream()
 			.map(entry -> {
 				try {
-					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames, fieldAnnotations);
+					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, entityInfo, processSpecialText);
 				} catch(NotesException e) {
 					throw new UncheckedNotesException(e);
 				}
@@ -227,12 +221,12 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @param didKey whether the navigator was created with {@link View#createViewNavFromKey(Vector, boolean)}
 	 * @param limit the maximum number of entries to read, or {@code 0} to read all entries
 	 * @param docsOnly whether to restrict processing to document entries only
-	 * @param classMapping the {@link EntityMetadata} instance for the target entity; may be {@code null}
+	 * @param entityInfo the {@link EntityInfo} instance for the target entity
 	 * @param processSpecialText if special text in column values should be processed
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the view
 	 */
-	public Stream<CommunicationEntity> convertViewEntries(final String entityName, final ViewEntryCollection entries, final boolean didSkip, final boolean didKey, final long limit, final boolean docsOnly, final EntityMetadata classMapping, final boolean processSpecialText) throws NotesException {
+	public Stream<CommunicationEntity> convertViewEntries(final String entityName, final ViewEntryCollection entries, final boolean didSkip, final boolean didKey, final long limit, final boolean docsOnly, final EntityInfo entityInfo, final boolean processSpecialText) throws NotesException {
 		View view = entries.getParent();
 
 		// Read in the column names
@@ -248,15 +242,11 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		}
 		view.recycle(columns);
 
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
-
 		ViewEntryCollectionIterator iter = new ViewEntryCollectionIterator(entries, didSkip);
 		Stream<CommunicationEntity> result = iter.stream()
 			.map(entry -> {
 				try {
-					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames, fieldAnnotations);
+					return convertViewEntryInner(view.getParent(), entry, columnNames, columnFormulas, entityName, entityInfo, processSpecialText);
 				} catch(NotesException e) {
 					throw new UncheckedNotesException(e);
 				}
@@ -278,16 +268,14 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @param didKey whether the navigator was created with {@link View#createViewNavFromKey(Vector, boolean)}
 	 * @param limit the maximum number of entries to read, or {@code 0} to read all entries
 	 * @param distinct whether the returned {@link Stream} should only contain distinct documents
-	 * @param classMapping the {@link EntityMetadata} instance for the target entity; may be {@code null}
+	 * @param entityInfo the {@link EntityInfo} instance for the target entity
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the view or documents
 	 */
-	public Stream<CommunicationEntity> convertViewDocuments(final String entityName, final ViewNavigator nav, final boolean didSkip, final boolean didKey, final long limit, final boolean distinct, final EntityMetadata classMapping) throws NotesException {
+	public Stream<CommunicationEntity> convertViewDocuments(final String entityName, final ViewNavigator nav, final boolean didSkip, final boolean didKey, final long limit, final boolean distinct, final EntityInfo entityInfo) throws NotesException {
 		nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOLUMNVALUES | ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 
 		ViewNavigatorIterator iter = new ViewNavigatorIterator(nav, true, didSkip, didKey);
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
 
 		Set<String> unids = new HashSet<>();
 		Stream<CommunicationEntity> result = iter.stream()
@@ -309,7 +297,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					Database database = doc.getParentDatabase();
 					serverName = database.getServer();
 					filePath = database.getFilePath();
-					List<Element> documents = convertDominoDocument(doc, classMapping, itemTypes, fieldAnnotations);
+					List<Element> documents = convertDominoDocument(doc, entityInfo);
 					return CommunicationEntity.of(entityName, documents);
 				} catch (NotesException e) {
 					throw new UncheckedNotesException(MessageFormat.format("Encountered exception converting document UNID {0} in {1}!!{2}", unid, serverName, filePath), e);
@@ -335,14 +323,12 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @param didKey whether the navigator was created with {@link View#createViewNavFromKey(Vector, boolean)}
 	 * @param limit the maximum number of entries to read, or {@code 0} to read all entries
 	 * @param distinct whether the returned {@link Stream} should only contain distinct documents
-	 * @param classMapping the {@link EntityMetadata} instance for the target entity; may be {@code null}
+	 * @param entityInfo the {@link EntityInfo} instance for the target entity
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the view or documents
 	 */
-	public Stream<CommunicationEntity> convertViewDocuments(final String entityName, final ViewEntryCollection entries, final boolean didSkip, final boolean didKey, final long limit, final boolean distinct, final EntityMetadata classMapping) throws NotesException {
+	public Stream<CommunicationEntity> convertViewDocuments(final String entityName, final ViewEntryCollection entries, final boolean didSkip, final boolean didKey, final long limit, final boolean distinct, final EntityInfo entityInfo) throws NotesException {
 		ViewEntryCollectionIterator iter = new ViewEntryCollectionIterator(entries, didSkip);
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
 
 		Set<String> unids = new HashSet<>();
 		Stream<CommunicationEntity> result = iter.stream()
@@ -358,7 +344,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 
 					lotus.domino.Document doc = entry.getDocument();
 					try {
-						List<Element> documents = convertDominoDocument(doc, classMapping, itemTypes, fieldAnnotations);
+						List<Element> documents = convertDominoDocument(doc, entityInfo);
 						return CommunicationEntity.of(entityName, documents);
 					} finally {
 						recycle(doc);
@@ -378,20 +364,18 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * Converts the documents in the provided {@link DocumentCollection} to NoSQL documents.
 	 *
 	 * @param docs the {@link DocumentCollection} to process
-	 * @param classMapping the {@link EntityMetadata} instance for the target entity; may be {@code null}
+	 * @param entityInfo the {@link EntityInfo} instance for the target entity; may be {@code null}
 	 * @return a {@link Stream} of NoSQL {@link CommunicationEntity} objects
 	 * @throws NotesException if there is a problem reading the documents
 	 */
-	public Stream<CommunicationEntity> convertDocuments(final DocumentCollection docs, final EntityMetadata classMapping) throws NotesException {
+	public Stream<CommunicationEntity> convertDocuments(final DocumentCollection docs, final EntityInfo entityInfo) throws NotesException {
 		DocumentCollectionIterator iter = new DocumentCollectionIterator(docs);
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
 		return iter.stream()
 			.filter(DominoNoSQLUtil::isValid)
 			.map(doc -> {
 				try {
-					List<Element> documents = convertDominoDocument(doc, classMapping, itemTypes, fieldAnnotations);
-					String name = EntityUtil.getFormName(classMapping);
+					List<Element> documents = convertDominoDocument(doc, entityInfo);
+					String name = EntityUtil.getFormName(entityInfo.entityMetadata());
 					return CommunicationEntity.of(name, documents);
 				} catch(NotesException e) {
 					throw new RuntimeException(e);
@@ -400,7 +384,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 			.onClose(iter::close);
 	}
 
-	public CommunicationEntity convertViewEntry(final String entityName, final ViewEntry viewEntry, final EntityMetadata classMapping, boolean processSpecialText) throws NotesException {
+	public CommunicationEntity convertViewEntry(final String entityName, final ViewEntry viewEntry, final EntityInfo entityInfo, boolean processSpecialText) throws NotesException {
 		Object parent = viewEntry.getParent();
 		View view;
 		if(parent instanceof View v) {
@@ -425,14 +409,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		}
 		view.recycle(columns);
 
-		Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(classMapping);
-		Map<String, String> normalizedItemNames = EntityUtil.getNormalizedItemNames(classMapping);
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
-
-		return convertViewEntryInner(view.getParent(), viewEntry, columnNames, columnFormulas, entityName, itemTypes, classMapping, processSpecialText, normalizedItemNames, fieldAnnotations);
+		return convertViewEntryInner(view.getParent(), viewEntry, columnNames, columnFormulas, entityName, entityInfo, processSpecialText);
 	}
 
-	private CommunicationEntity convertViewEntryInner(final Database context, final ViewEntry entry, final List<String> columnNames, final List<String> columnFormulas, final String entityName, final Map<String, Class<?>> itemTypes, final EntityMetadata classMapping, boolean processSpecialText, Map<String, String> normalizedFieldNames, final Map<String, Map<Class<? extends Annotation>, Annotation>> fieldAnnotations) throws NotesException {
+	private CommunicationEntity convertViewEntryInner(final Database context, final ViewEntry entry, final List<String> columnNames, final List<String> columnFormulas, final String entityName, final EntityInfo entityInfo, boolean processSpecialText) throws NotesException {
 		Vector<?> columnValues = entry.getColumnValues();
 		try {
 
@@ -466,10 +446,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 				//   empty strings, since JNoSQL will otherwise try to parse them and will throw
 				//   an exception
 				// Check if the item is expected to be stored specially, which may be handled down the line
-				Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(fieldAnnotations, itemName, ItemStorage.class);
-				Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(fieldAnnotations, itemName, BooleanStorage.class);
+				Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(entityInfo, itemName, ItemStorage.class);
+				Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(entityInfo, itemName, BooleanStorage.class);
 
-				Class<?> itemType = itemTypes.get(itemName);
+				Class<?> itemType = entityInfo.itemTypes().get(itemName);
 				if(isParsedType(itemType)) {
 					if(value instanceof String && ((String)value).isEmpty()) {
 						// Then skip the field
@@ -498,7 +478,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					if(value instanceof String && ((String) value).startsWith("NT")) { //$NON-NLS-1$
 						String hexId = ((String)value).substring(2);
 						value = Integer.parseInt(hexId, 16);
-						if(String.class.isAssignableFrom(itemTypes.get(DominoConstants.FIELD_NOTEID))) {
+						if(String.class.isAssignableFrom(entityInfo.itemTypes().get(DominoConstants.FIELD_NOTEID))) {
 							value = Integer.toHexString((Integer)value);
 						}
 					}
@@ -527,8 +507,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					continue; // Skip to the next column
 				default:
 					// Post-process for non-special names to match case
-					if(normalizedFieldNames != null) {
-						itemName = normalizedFieldNames.get(itemName);
+					if(!entityInfo.normalizedItemNames().isEmpty()) {
+						itemName = entityInfo.normalizedItemNames().get(itemName);
 						if(itemName == null) {
 							continue;
 						}
@@ -538,13 +518,13 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 
 				if(value != null && !"".equals(value)) { //$NON-NLS-1$
 					// Check if it's JSON storage, which is the only fancy storage that will show up in a view
-					Optional<Object> jsonConverted = maybeConvertJson(value, optStorage, itemName, classMapping);
+					Optional<Object> jsonConverted = maybeConvertJson(value, optStorage, itemName, entityInfo);
 					if(jsonConverted.isPresent()) {
 						value = jsonConverted.get();
 					}
 
 					Object val = DominoNoSQLUtil.toJavaFriendly(context, value, optBoolean);
-					if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+					if(isUseDefaultBooleanConversion(entityInfo, itemName)) {
 						if(val instanceof String) {
 							// boolean value with defaut conversion
 							val = "Y".equals(val); //$NON-NLS-1$
@@ -555,7 +535,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 			}
 
 			// If the entity requested an ETag and we happened to include the modified date, we can do that here
-			Set<String> fieldNames = itemTypes.keySet();
+			Set<String> fieldNames = entityInfo.itemTypes().keySet();
 			if(fieldNames.contains(DominoConstants.FIELD_ETAG)) {
 				Optional<Temporal> modified = convertedEntry.stream()
 					.filter(d -> DominoConstants.FIELD_MDATE.equals(d.name()))
@@ -587,7 +567,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 				convertedEntry.add(Element.of(DominoConstants.FIELD_DESCENDANTCOUNT, entry.getDescendantCount()));
 			}
 			if(fieldNames.contains(DominoConstants.FIELD_NOTEID) && !columnFormulas.contains("@NoteID")) { //$NON-NLS-1$
-				if(String.class.isAssignableFrom(itemTypes.get(DominoConstants.FIELD_NOTEID))) {
+				if(String.class.isAssignableFrom(entityInfo.itemTypes().get(DominoConstants.FIELD_NOTEID))) {
 					convertedEntry.add(Element.of(DominoConstants.FIELD_NOTEID, entry.getNoteID()));
 				} else {
 					convertedEntry.add(Element.of(DominoConstants.FIELD_NOTEID, entry.getNoteIDAsInt()));
@@ -610,11 +590,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	}
 
 	@SuppressWarnings("unchecked")
-	public List<Element> convertDominoDocument(final lotus.domino.Document doc, final EntityMetadata classMapping, final Map<String, Class<?>> itemTypes, final Map<String, Map<Class<? extends Annotation>, Annotation>> fieldAnnotations) throws NotesException {
-		Set<String> fieldNames = classMapping == null ? null : classMapping.fieldsName()
-			.stream()
-			.filter(s -> !DominoConstants.FIELD_ID.equals(s))
-			.collect(Collectors.toSet());
+	public List<Element> convertDominoDocument(final lotus.domino.Document doc, final EntityInfo entityInfo) throws NotesException {
+		var fieldNames = entityInfo.normalizedItemNames();
 
 		Database database = doc.getParentDatabase();
 		Session session = database.getParent();
@@ -638,20 +615,17 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	
 					// If we have field information, restrict to only those fields
 					//   and match capitalization
-					if(fieldNames != null) {
-						String fItemName = itemName;
-						itemName = fieldNames.stream()
-							.filter(fieldName -> fieldName.equalsIgnoreCase(fItemName))
-							.findFirst()
-							.orElse(null);
-						if(itemName == null) {
-							continue;
-						}
+					if(!fieldNames.isEmpty()) {
+						String canonicalName = fieldNames.get(itemName);
+					    if(canonicalName == null) {
+					        continue;
+					    }
+					    itemName = canonicalName;
 					}
 	
 					// Check if the item is expected to be stored specially, which may be handled down the line
-					Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(fieldAnnotations, itemName, ItemStorage.class);
-					Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(fieldAnnotations, itemName, BooleanStorage.class);
+					Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(entityInfo, itemName, ItemStorage.class);
+					Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(entityInfo, itemName, BooleanStorage.class);
 	
 					if(item instanceof RichTextItem) {
 						// Special handling here for RT -> HTML
@@ -724,17 +698,17 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 								doc.getUniversalID(),
 								doc.getParentDatabase().getServer(),
 								doc.getParentDatabase().getFilePath(),
-								classMapping.className()
+								entityInfo.entityMetadata().className()
 							));
 						}
 						String userDataType = optStorage.get().userDataTypeName();
 						if(StringUtil.isEmpty(userDataType)) {
-							throw new IllegalArgumentException(MessageFormat.format("userDataType must be specified for item {0} in type {1}", item.getName(), classMapping.className()));
+							throw new IllegalArgumentException(MessageFormat.format("userDataType must be specified for item {0} in type {1}", item.getName(), entityInfo.entityMetadata().className()));
 						}
 						
 						// Slightly different handling based on target type
 						try {
-							Optional<Type> targetType = getFieldType(classMapping, itemName);
+							Optional<Type> targetType = getFieldType(entityInfo, itemName);
 							if(targetType.isPresent()) {
 								if(String.class.equals(targetType.get())) {
 									byte[] stringBytes = item.getValueCustomDataBytes(userDataType);
@@ -764,7 +738,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 							} else if(val.size() == 1) {
 								// It may be stored as JSON
 								if(val.get(0) != null && !"".equals(val.get(0))) { //$NON-NLS-1$
-									Optional<Object> jsonConverted = maybeConvertJson(val.get(0), optStorage, itemName, classMapping);
+									Optional<Object> jsonConverted = maybeConvertJson(val.get(0), optStorage, itemName, entityInfo);
 									if(jsonConverted.isPresent()) {
 										docMap.put(itemName,  jsonConverted.get());
 										continue;
@@ -772,7 +746,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 								}
 		
 								Object valObj = DominoNoSQLUtil.toJavaFriendly(database, val.get(0), optBoolean);
-								if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+								if(isUseDefaultBooleanConversion(entityInfo, itemName)) {
 									if(valObj instanceof String) {
 										// boolean value with default conversion
 										valObj = "Y".equals(valObj); //$NON-NLS-1$
@@ -781,7 +755,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 								docMap.put(itemName, valObj);
 							} else {
 								Object valObj = DominoNoSQLUtil.toJavaFriendly(database, val, optBoolean);
-								if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+								if(isUseDefaultBooleanConversion(entityInfo, itemName)) {
 									if(valObj instanceof String) {
 										// boolean value with defaut conversion
 										valObj = "Y".equals(valObj); //$NON-NLS-1$
@@ -803,42 +777,42 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 			docMap.forEach((key, value) -> result.add(Element.of(key, value)));
 
 			if(fieldNames != null) {
-				if(fieldNames.contains(DominoConstants.FIELD_CDATE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_CDATE)) {
 					result.add(Element.of(DominoConstants.FIELD_CDATE, DominoNoSQLUtil.toTemporal(database, doc.getCreated())));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_MDATE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_MDATE)) {
 					result.add(Element.of(DominoConstants.FIELD_MDATE, DominoNoSQLUtil.toTemporal(database, doc.getInitiallyModified())));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_READ)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_READ)) {
 					result.add(Element.of(DominoConstants.FIELD_READ, doc.getRead()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_SIZE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_SIZE)) {
 					result.add(Element.of(DominoConstants.FIELD_SIZE, doc.getSize()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_ADATE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_ADATE)) {
 					result.add(Element.of(DominoConstants.FIELD_ADATE, DominoNoSQLUtil.toTemporal(database, doc.getLastAccessed())));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_NOTEID)) {
-					if(String.class.isAssignableFrom(itemTypes.get(DominoConstants.FIELD_NOTEID))) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_NOTEID)) {
+					if(String.class.isAssignableFrom(entityInfo.itemTypes().get(DominoConstants.FIELD_NOTEID))) {
 						result.add(Element.of(DominoConstants.FIELD_NOTEID, doc.getNoteID()));
 					} else {
 						int noteId = Integer.parseInt(doc.getNoteID(), 16);
 						result.add(Element.of(DominoConstants.FIELD_NOTEID, noteId));
 					}
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_NOTENAME)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_NOTENAME)) {
 					result.add(Element.of(DominoConstants.FIELD_NOTENAME, doc.getNameOfDoc()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_PROFILENAME)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_PROFILENAME)) {
 					result.add(Element.of(DominoConstants.FIELD_PROFILENAME, doc.getNameOfProfile()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_USERNAME)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_USERNAME)) {
 					result.add(Element.of(DominoConstants.FIELD_USERNAME, doc.getUserNameOfDoc()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_PROFILEKEY)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_PROFILEKEY)) {
 					result.add(Element.of(DominoConstants.FIELD_PROFILEKEY, doc.getKey()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_ADDED)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_ADDED)) {
 					Vector<?> vals = session.evaluate(" @AddedToThisFile ", doc); //$NON-NLS-1$
 					try {
 						DateTime added = (DateTime)vals.get(0);
@@ -847,10 +821,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 						session.recycle(vals);
 					}
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_MODIFIED_IN_THIS_FILE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_MODIFIED_IN_THIS_FILE)) {
 					result.add(Element.of(DominoConstants.FIELD_MODIFIED_IN_THIS_FILE, DominoNoSQLUtil.toTemporal(database, doc.getLastModified())));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_ETAG)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_ETAG)) {
 					DateTime mod = doc.getInitiallyModified();
 					try {
 						String etag = EntityUtil.composeEtag(unid, mod.toJavaDate().getTime());
@@ -859,20 +833,20 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 						mod.recycle();
 					}
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_REPLICAID)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_REPLICAID)) {
 					result.add(Element.of(DominoConstants.FIELD_REPLICAID, database.getReplicaID()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_FILEPATH)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_FILEPATH)) {
 					result.add(Element.of(DominoConstants.FIELD_FILEPATH, database.getFilePath()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_SERVER)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_SERVER)) {
 					result.add(Element.of(DominoConstants.FIELD_SERVER, database.getServer()));
 				}
-				if(fieldNames.contains(DominoConstants.FIELD_FTSEARCHSCORE)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_FTSEARCHSCORE)) {
 					result.add(Element.of(DominoConstants.FIELD_FTSEARCHSCORE, doc.getFTSearchScore()));
 				}
 
-				if(fieldNames.contains(DominoConstants.FIELD_ATTACHMENTS)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_ATTACHMENTS)) {
 					List<String> attachmentNames = session.evaluate(" @AttachmentNames ", doc); //$NON-NLS-1$
 					List<EntityAttachment> attachments = attachmentNames.stream()
 						.filter(StringUtil::isNotEmpty)
@@ -881,10 +855,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					result.add(Element.of(DominoConstants.FIELD_ATTACHMENTS, attachments));
 				}
 
-				if(fieldNames.contains(DominoConstants.FIELD_DXL)) {
+				if(fieldNames.containsKey(DominoConstants.FIELD_DXL)) {
 					DxlExporter exporter = session.createDxlExporter();
 					try {
-						Optional<DXLExport> optSettings = EntityUtil.getFieldAnnotation(fieldAnnotations, DominoConstants.FIELD_DXL, DXLExport.class);
+						Optional<DXLExport> optSettings = EntityUtil.getFieldAnnotation(entityInfo, DominoConstants.FIELD_DXL, DXLExport.class);
 						if(optSettings.isPresent()) {
 							DXLExport settings = optSettings.get();
 	
@@ -943,10 +917,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @param entity the entity instance to convert
 	 * @param retainId whether or not to remove the {@link #FIELD_ID} field during conversion
 	 * @param target the target Domino Document to store in
+	 * @param entityInfo the {@link EntityInfo} for the entity
 	 */
-	public void convertNoSQLEntity(final CommunicationEntity entity, final boolean retainId, final lotus.domino.Document target, final EntityMetadata classMapping) throws NotesException {
+	public void convertNoSQLEntity(final CommunicationEntity entity, final boolean retainId, final lotus.domino.Document target, final EntityInfo entityInfo) throws NotesException {
 		requireNonNull(entity, "entity is required"); //$NON-NLS-1$
-		var fieldAnnotations = EntityUtil.getFieldAnnotations(classMapping);
 		try {
 			List<ValueWriter<Object, Object>> writers = EntityUtil.getValueWriters();
 
@@ -1038,7 +1012,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 						}
 					}
 				} else if(!DominoConstants.SKIP_WRITING_FIELDS.contains(doc.name())) {
-					Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(fieldAnnotations, doc.name(), ItemStorage.class);
+					Optional<ItemStorage> optStorage = EntityUtil.getFieldAnnotation(entityInfo, doc.name(), ItemStorage.class);
 					// Check if we should skip processing
 					if(optStorage.isPresent()) {
 						ItemStorage storage = optStorage.get();
@@ -1115,7 +1089,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 							case UserData:
 								String userDataType = optStorage.get().userDataTypeName();
 								if(StringUtil.isEmpty(userDataType)) {
-									throw new IllegalArgumentException(MessageFormat.format("userDataType must be specified for field {0} in type {1}", doc.name(), classMapping.className()));
+									throw new IllegalArgumentException(MessageFormat.format("userDataType must be specified for field {0} in type {1}", doc.name(), entityInfo.entityMetadata().className()));
 								}
 								byte[] bytes;
 								if(val instanceof byte[] byteVal) {
@@ -1138,7 +1112,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 								throw new UnsupportedOperationException(MessageFormat.format("Unable to handle storage type {0}", storage.type()));
 							}
 						} else {
-							Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(fieldAnnotations, doc.name(), BooleanStorage.class);
+							Optional<BooleanStorage> optBoolean = EntityUtil.getFieldAnnotation(entityInfo, doc.name(), BooleanStorage.class);
 							Object dominoVal = DominoNoSQLUtil.toDominoFriendly(target.getParentDatabase().getParent(), val, optBoolean);
 							try {
 								// Set number precision if applicable
@@ -1156,7 +1130,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 						}
 
 						// Check for a @ItemFlags annotation
-						Optional<ItemFlags> itemFlagsOpt = EntityUtil.getFieldAnnotation(fieldAnnotations, doc.name(), ItemFlags.class);
+						Optional<ItemFlags> itemFlagsOpt = EntityUtil.getFieldAnnotation(entityInfo, doc.name(), ItemFlags.class);
 						if(itemFlagsOpt.isPresent()) {
 							ItemFlags itemFlags = itemFlagsOpt.get();
 							item.setAuthors(itemFlags.authors());
@@ -1181,7 +1155,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 			}
 
 			// Remove any items not present in the doc list - null values may be skipped
-			classMapping.fieldsName().stream()
+			entityInfo.entityMetadata().fieldsName().stream()
 				.filter(f -> !writtenItems.contains(f))
 				.filter(f -> !DominoConstants.SKIP_WRITING_FIELDS.contains(f))
 				.forEach(t -> {
@@ -1192,7 +1166,7 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					}
 				});
 			
-			recycle(target.replaceItemValue(DominoConstants.FIELD_NAME, EntityUtil.getFormName(classMapping)));
+			recycle(target.replaceItemValue(DominoConstants.FIELD_NAME, EntityUtil.getFormName(entityInfo.entityMetadata())));
 		} catch(NotesException e) {
 			throw new UncheckedNotesException(e);
 		} catch(IOException e) {
@@ -1256,10 +1230,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		return false;
 	}
 
-	private Optional<Object> maybeConvertJson(final Object value, final Optional<ItemStorage> optStorage, final String itemName, final EntityMetadata classMapping) {
+	private Optional<Object> maybeConvertJson(final Object value, final Optional<ItemStorage> optStorage, final String itemName, final EntityInfo entityInfo) {
 		if(optStorage.isPresent()) {
 			if(optStorage.get().type() == ItemStorage.Type.JSON) {
-				Optional<Type> targetType = getFieldType(classMapping, itemName);
+				Optional<Type> targetType = getFieldType(entityInfo, itemName);
 				if(targetType.isPresent()) {
 					if(String.class.equals(targetType.get())) {
 						// Ignore when the target is a string
@@ -1275,10 +1249,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 		return Optional.empty();
 	}
 	
-	private boolean isUseDefaultBooleanConversion(EntityMetadata classMapping, Map<String, Class<?>> itemTypes, String itemName) {
-		if(boolean.class.equals(itemTypes.get(itemName)) || Boolean.class.equals(itemTypes.get(itemName))) {
+	private boolean isUseDefaultBooleanConversion(EntityInfo entityInfo, String itemName) {
+		if(boolean.class.equals(entityInfo.itemTypes().get(itemName)) || Boolean.class.equals(entityInfo.itemTypes().get(itemName))) {
 			// In this case, check to see if there's a @Convert annotation
-			boolean hasConverter = classMapping.fields()
+			boolean hasConverter = entityInfo.entityMetadata().fields()
 				.stream()
 				.filter(fm -> itemName.equalsIgnoreCase(fm.name()))
 				.findFirst()

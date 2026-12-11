@@ -23,8 +23,6 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.Vector;
 
-import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
-
 /**
  * Contains methods common among multiple driver implementations when converting
  * entities.
@@ -34,11 +32,11 @@ import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
  */
 public abstract class AbstractEntityConverter {
 
-	protected Optional<Type> getFieldType(final EntityMetadata classMapping, final String fieldName) {
-		if(classMapping == null) {
+	protected Optional<Type> getFieldType(final EntityInfo entityInfo, final String fieldName) {
+		if(entityInfo.entityMetadata() == null) {
 			return Optional.empty();
 		}
-		return classMapping.fields()
+		return entityInfo.entityMetadata().fields()
 			.stream()
 			.filter(field -> fieldName.equalsIgnoreCase(field.name()))
 			.findFirst()

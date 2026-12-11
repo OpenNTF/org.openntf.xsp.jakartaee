@@ -117,8 +117,16 @@ public enum EntityUtil {
 			return null;
 		}
 	}
+	
+	public static EntityInfo getEntityInfo(final String entityName) {
+		var metadata = getClassMapping(entityName);
+		var itemTypes = getItemTypes(metadata);
+		var normalizedItemNames = getNormalizedItemNames(metadata);
+		var fieldAnnotations = getFieldAnnotations(metadata);
+		return new EntityInfo(metadata, itemTypes, normalizedItemNames, fieldAnnotations);
+	}
 
-	public static Map<String, Class<?>> getItemTypes(final EntityMetadata classMapping) {
+	private static Map<String, Class<?>> getItemTypes(final EntityMetadata classMapping) {
 		if(classMapping != null) {
 			var result = new TreeMap<String, Class<?>>(String.CASE_INSENSITIVE_ORDER);
 			for(var field : classMapping.fields()) {
@@ -130,10 +138,8 @@ public enum EntityUtil {
 		}
 	}
 	
-	public static Map<String, String> getNormalizedItemNames(final EntityMetadata classMapping) {
-		if(classMapping == null) {
-			return null;
-		} else {
+	private static Map<String, String> getNormalizedItemNames(final EntityMetadata classMapping) {
+		if(classMapping != null) {
 			Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 			for(String name : classMapping.fieldsName()) {
 				if(!DominoConstants.FIELD_ID.equals(name)) {
@@ -141,6 +147,8 @@ public enum EntityUtil {
 				}
 			}
 			return result;
+		} else {
+			return Collections.emptyMap();
 		}
 	}
 
@@ -260,7 +268,7 @@ public enum EntityUtil {
 		return true;
 	}
 
-	public static Map<String, Map<Class<? extends Annotation>, Annotation>> getFieldAnnotations(final EntityMetadata classMapping) {
+	private static Map<String, Map<Class<? extends Annotation>, Annotation>> getFieldAnnotations(final EntityMetadata classMapping) {
 		var result = new TreeMap<String, Map<Class<? extends Annotation>, Annotation>>(String.CASE_INSENSITIVE_ORDER);
 		for(var field : classMapping.fields()) {
 			var nativeField = getNativeField(field);
@@ -274,9 +282,8 @@ public enum EntityUtil {
 		return result;
 	}
 
-	@SuppressWarnings("unchecked")
-	public static <T extends Annotation> Optional<T> getFieldAnnotation(final Map<String, Map<Class<? extends Annotation>, Annotation>> annotations, final String fieldName, final Class<T> annotation) {
-		var fieldAnnotations = annotations.get(fieldName);
+	public static <T extends Annotation> Optional<T> getFieldAnnotation(final EntityInfo entityInfo, final String fieldName, final Class<T> annotation) {
+		var fieldAnnotations = entityInfo.fieldAnnotations().get(fieldName);
 		if(fieldAnnotations != null) {
 			return Optional.ofNullable((T)fieldAnnotations.get(annotation));
 		} else {
