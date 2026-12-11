@@ -15,7 +15,6 @@
  */
 package org.openntf.xsp.jakarta.nosql.communication.driver.impl;
 
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -34,18 +33,6 @@ import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
  * @since 2.8.0
  */
 public abstract class AbstractEntityConverter {
-
-	protected <T extends Annotation> Optional<T> getFieldAnnotation(final EntityMetadata classMapping, final String fieldName, final Class<T> annotation) {
-		if(classMapping == null) {
-			return Optional.empty();
-		}
-		return classMapping.fields()
-			.stream()
-			.filter(field -> fieldName.equalsIgnoreCase(field.name()))
-			.findFirst()
-			.map(EntityUtil::getNativeField)
-			.map(field -> field.getAnnotation(annotation));
-	}
 
 	protected Optional<Type> getFieldType(final EntityMetadata classMapping, final String fieldName) {
 		if(classMapping == null) {

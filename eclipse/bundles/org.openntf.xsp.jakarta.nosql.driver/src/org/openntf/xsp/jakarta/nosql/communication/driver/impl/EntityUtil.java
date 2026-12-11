@@ -15,6 +15,7 @@
  */
 package org.openntf.xsp.jakarta.nosql.communication.driver.impl;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -25,9 +26,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.PrivilegedAction;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.TreeMap;
 
@@ -255,5 +258,29 @@ public enum EntityUtil {
 			}
 		}
 		return true;
+	}
+
+	public static Map<String, Map<Class<? extends Annotation>, Annotation>> getFieldAnnotations(final EntityMetadata classMapping) {
+		var result = new TreeMap<String, Map<Class<? extends Annotation>, Annotation>>(String.CASE_INSENSITIVE_ORDER);
+		for(var field : classMapping.fields()) {
+			var nativeField = getNativeField(field);
+			var annotations = nativeField.getAnnotations();
+			var annotationMap = new IdentityHashMap<Class<? extends Annotation>, Annotation>();
+			for(var annotation : annotations) {
+				annotationMap.put(annotation.annotationType(), annotation);
+			}
+			result.put(field.name(), annotationMap);
+		}
+		return result;
+	}
+
+	@SuppressWarnings("unchecked")
+	public static <T extends Annotation> Optional<T> getFieldAnnotation(final Map<String, Map<Class<? extends Annotation>, Annotation>> annotations, final String fieldName, final Class<T> annotation) {
+		var fieldAnnotations = annotations.get(fieldName);
+		if(fieldAnnotations != null) {
+			return Optional.ofNullable((T)fieldAnnotations.get(annotation));
+		} else {
+			return Optional.empty();
+		}
 	}
 }

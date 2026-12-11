@@ -432,7 +432,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				} else {
 					try {
 						Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(mapping);
-						return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, mapping, itemTypes)));
+						var fieldAnnotations = EntityUtil.getFieldAnnotations(mapping);
+						return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, mapping, itemTypes, fieldAnnotations)));
 					} finally {
 						recycle(doc);
 					}
@@ -1040,9 +1041,10 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				}
 	
 				// TODO consider checking the form
-				EntityMetadata EntityMetadata = EntityUtil.getClassMapping(entityName);
-				Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(EntityMetadata);
-				List<Element> result = entityConverter.convertDominoDocument(doc, EntityMetadata, itemTypes);
+				EntityMetadata entityMetadata = EntityUtil.getClassMapping(entityName);
+				Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(entityMetadata);
+				var fieldAnnotations = EntityUtil.getFieldAnnotations(entityMetadata);
+				List<Element> result = entityConverter.convertDominoDocument(doc, entityMetadata, itemTypes, fieldAnnotations);
 				return Optional.of(CommunicationEntity.of(entityName, result));
 			} finally {
 				recycle(doc);
