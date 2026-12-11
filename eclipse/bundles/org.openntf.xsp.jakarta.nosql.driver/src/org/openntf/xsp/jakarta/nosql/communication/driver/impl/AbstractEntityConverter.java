@@ -41,7 +41,7 @@ public abstract class AbstractEntityConverter {
 		}
 		return classMapping.fields()
 			.stream()
-			.filter(field -> fieldName.equals(field.name()))
+			.filter(field -> fieldName.equalsIgnoreCase(field.name()))
 			.findFirst()
 			.map(EntityUtil::getNativeField)
 			.map(field -> field.getAnnotation(annotation));
@@ -53,7 +53,7 @@ public abstract class AbstractEntityConverter {
 		}
 		return classMapping.fields()
 			.stream()
-			.filter(field -> fieldName.equals(field.name()))
+			.filter(field -> fieldName.equalsIgnoreCase(field.name()))
 			.findFirst()
 			.map(EntityUtil::getNativeField)
 			.map(Field::getGenericType);

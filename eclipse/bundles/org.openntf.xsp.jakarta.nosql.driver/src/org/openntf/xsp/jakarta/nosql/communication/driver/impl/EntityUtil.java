@@ -30,8 +30,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.TreeMap;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.eclipse.jnosql.communication.ValueWriter;
 import org.eclipse.jnosql.mapping.metadata.ClassInformationNotFoundException;
@@ -118,12 +116,15 @@ public enum EntityUtil {
 	}
 
 	public static Map<String, Class<?>> getItemTypes(final EntityMetadata classMapping) {
-		return classMapping == null ? Collections.emptyMap() : classMapping.fields()
-			.stream()
-			.collect(Collectors.toMap(
-				(Function<? super FieldMetadata, ? extends String>) FieldMetadata::name,
-				f -> getNativeField(f).getType()
-			));
+		if(classMapping != null) {
+			var result = new TreeMap<String, Class<?>>(String.CASE_INSENSITIVE_ORDER);
+			for(var field : classMapping.fields()) {
+				result.put(field.name(), getNativeField(field).getType());
+			}
+			return result;
+		} else {
+			return Collections.emptyMap();
+		}
 	}
 	
 	public static Map<String, String> getNormalizedItemNames(final EntityMetadata classMapping) {
