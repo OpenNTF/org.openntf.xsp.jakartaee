@@ -800,7 +800,7 @@ public enum DominoNoSQLUtil {
 		int workingStart = startPos;
 		while (true) {
 			int needlePos = working.indexOf(needle, workingStart);
-			if (needlePos > -1) {
+			if (needlePos > -1 && needlePos < endPos) {
 				result.append(working, workingStart, needlePos);
 				result.append(newNeedle);
 				workingStart = needlePos + 1;
