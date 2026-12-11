@@ -598,10 +598,10 @@ public enum DominoNoSQLUtil {
 					// @DocParentNumber
 					// Same as above, just for the parent, so do the same thing and chomp off the
 					// last bit
-					position = position != null ? position : viewEntry.getPosition('.');
 					if (viewEntry.getIndentLevel() == 0) {
 						// Blank
 					} else {
+						position = position != null ? position : viewEntry.getPosition('.');
 						parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
 						switch (parameterCount) {
 							case 0: {

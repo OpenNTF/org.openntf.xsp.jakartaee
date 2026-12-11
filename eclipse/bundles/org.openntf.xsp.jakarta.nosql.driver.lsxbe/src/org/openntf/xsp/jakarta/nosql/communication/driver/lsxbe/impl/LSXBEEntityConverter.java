@@ -461,13 +461,11 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 				Optional<ItemStorage> optStorage = getFieldAnnotation(classMapping, itemName, ItemStorage.class);
 				Optional<BooleanStorage> optBoolean = getFieldAnnotation(classMapping, itemName, BooleanStorage.class);
 
-				if(itemTypes != null) {
-					Class<?> itemType = itemTypes.get(itemName);
-					if(isParsedType(itemType)) {
-						if(value instanceof String && ((String)value).isEmpty()) {
-							// Then skip the field
-							continue;
-						}
+				Class<?> itemType = itemTypes.get(itemName);
+				if(isParsedType(itemType)) {
+					if(value instanceof String && ((String)value).isEmpty()) {
+						// Then skip the field
+						continue;
 					}
 				}
 
@@ -538,12 +536,10 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 					}
 
 					Object val = DominoNoSQLUtil.toJavaFriendly(context, value, optBoolean);
-					if(itemTypes != null) {
-						if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
-							if(val instanceof String) {
-								// boolean value with defaut conversion
-								val = "Y".equals(val); //$NON-NLS-1$
-							}
+					if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+						if(val instanceof String) {
+							// boolean value with defaut conversion
+							val = "Y".equals(val); //$NON-NLS-1$
 						}
 					}
 					convertedEntry.add(Element.of(itemName, val));
@@ -768,23 +764,19 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 								}
 		
 								Object valObj = DominoNoSQLUtil.toJavaFriendly(database, val.get(0), optBoolean);
-								if(itemTypes != null) {
-									if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
-										if(valObj instanceof String) {
-											// boolean value with default conversion
-											valObj = "Y".equals(valObj); //$NON-NLS-1$
-										}
+								if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+									if(valObj instanceof String) {
+										// boolean value with default conversion
+										valObj = "Y".equals(valObj); //$NON-NLS-1$
 									}
 								}
 								docMap.put(itemName, valObj);
 							} else {
 								Object valObj = DominoNoSQLUtil.toJavaFriendly(database, val, optBoolean);
-								if(itemTypes != null) {
-									if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
-										if(valObj instanceof String) {
-											// boolean value with defaut conversion
-											valObj = "Y".equals(valObj); //$NON-NLS-1$
-										}
+								if(isUseDefaultBooleanConversion(classMapping, itemTypes, itemName)) {
+									if(valObj instanceof String) {
+										// boolean value with defaut conversion
+										valObj = "Y".equals(valObj); //$NON-NLS-1$
 									}
 								}
 								docMap.put(itemName, valObj);
