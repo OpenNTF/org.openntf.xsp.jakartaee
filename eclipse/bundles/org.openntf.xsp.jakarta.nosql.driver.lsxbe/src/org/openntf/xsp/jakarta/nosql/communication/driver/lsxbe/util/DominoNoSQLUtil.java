@@ -572,7 +572,7 @@ public enum DominoNoSQLUtil {
 								case 0:
 									int lastDot = position.lastIndexOf('.');
 									if (lastDot > -1) {
-										result.append(position, lastDot, position.length());
+										result.append(position, lastDot+1, position.length());
 									} else {
 										result.append(position);
 									}
