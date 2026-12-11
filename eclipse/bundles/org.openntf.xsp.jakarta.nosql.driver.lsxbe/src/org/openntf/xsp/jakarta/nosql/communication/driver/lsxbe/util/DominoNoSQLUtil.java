@@ -470,7 +470,7 @@ public enum DominoNoSQLUtil {
 					final int childCount = viewEntry.getChildCount();
 					switch (parameterCount) {
 						case 0:
-							result.append(childCount);
+							result.append(toString(childCount));
 							break;
 						case 1:
 							int eqIndex = columnVal.indexOf('=', fromIndex);
@@ -545,7 +545,7 @@ public enum DominoNoSQLUtil {
 					break;
 				case 'H':
 					// @DocLevel
-					result.append(viewEntry.getIndentLevel() + 1);
+					result.append(toString(viewEntry.getIndentLevel() + 1));
 					break;
 				case 'A': {
 					// @DocNumber
@@ -783,7 +783,7 @@ public enum DominoNoSQLUtil {
 			}
 		} else {
 			String choiceText = working.substring(choice[0], choice[1]);
-			choiceText = choiceText.replace("%", toString(count));
+			choiceText = choiceText.replace("%", toString(count)); //$NON-NLS-1$
 			result.append(choiceText);
 		}
 	}
