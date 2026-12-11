@@ -89,7 +89,6 @@ import jakarta.enterprise.event.Event;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.spi.CDI;
 import jakarta.enterprise.util.TypeLiteral;
-import jakarta.nosql.Column;
 import jakarta.transaction.RollbackException;
 import jakarta.transaction.Status;
 import jakarta.transaction.SystemException;
@@ -949,21 +948,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			}
 			// Check if the class requests count data and skip reading if not.
 			// If special text needs processing, always read this data
-			if(!processSpecialText) {
-				boolean requestsCounts = mapping.fields()
-					.stream()
-					.map(EntityUtil::getNativeField)
-					.map(f -> f.getAnnotation(Column.class))
-					.filter(Objects::nonNull)
-					.map(Column::value)
-					.anyMatch(name ->
-						DominoConstants.FIELD_CHILDCOUNT.equals(name)
-						|| DominoConstants.FIELD_SIBLINGCOUNT.equals(name)
-						|| DominoConstants.FIELD_DESCENDANTCOUNT.equals(name)
-					);
-				if(!requestsCounts) {
-					nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
-				}
+			if(!EntityUtil.needsCountData(mapping, processSpecialText)) {
+				nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 			}
 
 

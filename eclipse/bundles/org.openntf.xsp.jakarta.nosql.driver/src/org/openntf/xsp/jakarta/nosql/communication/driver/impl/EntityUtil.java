@@ -27,6 +27,7 @@ import java.security.PrivilegedAction;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -233,5 +234,25 @@ public enum EntityUtil {
 		}
 
 		return "application/octet-stream"; //$NON-NLS-1$
+	}
+	
+	public static boolean needsCountData(final EntityMetadata classMapping, boolean processSpecialText) {
+		if(!processSpecialText && classMapping != null) {
+			boolean requestsCounts = classMapping.fields()
+				.stream()
+				.map(EntityUtil::getNativeField)
+				.map(f -> f.getAnnotation(Column.class))
+				.filter(Objects::nonNull)
+				.map(Column::value)
+				.anyMatch(name ->
+					DominoConstants.FIELD_CHILDCOUNT.equals(name)
+					|| DominoConstants.FIELD_SIBLINGCOUNT.equals(name)
+					|| DominoConstants.FIELD_DESCENDANTCOUNT.equals(name)
+				);
+			if(!requestsCounts) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

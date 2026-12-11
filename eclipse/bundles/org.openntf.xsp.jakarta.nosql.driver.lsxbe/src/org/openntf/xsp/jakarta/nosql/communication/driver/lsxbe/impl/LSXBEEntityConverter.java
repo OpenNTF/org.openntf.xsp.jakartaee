@@ -81,7 +81,6 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.spi.CDI;
 import jakarta.json.bind.Jsonb;
 import jakarta.json.bind.JsonbBuilder;
-import jakarta.nosql.Column;
 import lotus.domino.Database;
 import lotus.domino.DateTime;
 import lotus.domino.Document;
@@ -176,21 +175,8 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 	 * @throws NotesException if there is a problem reading the view
 	 */
 	public Stream<CommunicationEntity> convertViewEntries(final String entityName, final ViewNavigator nav, final boolean didSkip, final boolean didKey, final long limit, final boolean docsOnly, final EntityMetadata classMapping, final boolean processSpecialText) throws NotesException {
-		if(!processSpecialText && classMapping != null) {
-			boolean requestsCounts = classMapping.fields()
-				.stream()
-				.map(EntityUtil::getNativeField)
-				.map(f -> f.getAnnotation(Column.class))
-				.filter(Objects::nonNull)
-				.map(Column::value)
-				.anyMatch(name ->
-					DominoConstants.FIELD_CHILDCOUNT.equals(name)
-					|| DominoConstants.FIELD_SIBLINGCOUNT.equals(name)
-					|| DominoConstants.FIELD_DESCENDANTCOUNT.equals(name)
-				);
-			if(!requestsCounts) {
-				nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
-			}
+		if(!EntityUtil.needsCountData(classMapping, processSpecialText)) {
+			nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 		}
 
 		// Read in the column names
