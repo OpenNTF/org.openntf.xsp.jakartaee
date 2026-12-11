@@ -262,7 +262,7 @@ public enum DominoNoSQLUtil {
 				if(datePart == null || datePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
 					try {
-						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();;
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();
 						String iso = (String)dt.getParent().evaluate(FORMULA_TOISOTIME, tempDoc).get(0);
 						Instant inst = dt.toJavaDate().toInstant();
 						int nano = inst.getNano();
@@ -274,7 +274,7 @@ public enum DominoNoSQLUtil {
 				} else if(timePart == null || timePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
 					try {
-						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();;
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();
 						String iso = (String)dt.getParent().evaluate(FORMULA_TOISODATE, tempDoc).get(0);
 						return LocalDate.from(DateTimeFormatter.ISO_LOCAL_DATE.parse(iso));
 					} finally {
