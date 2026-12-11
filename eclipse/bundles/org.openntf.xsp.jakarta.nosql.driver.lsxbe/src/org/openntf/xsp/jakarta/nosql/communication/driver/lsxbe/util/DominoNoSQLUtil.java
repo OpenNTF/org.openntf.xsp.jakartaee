@@ -710,7 +710,7 @@ public enum DominoNoSQLUtil {
 		// Append any remaining text
 		result.append(columnVal, toIndex + 1, columnVal.length());
 
-		return result;
+		return result.toString();
 	}
 
 	/**
