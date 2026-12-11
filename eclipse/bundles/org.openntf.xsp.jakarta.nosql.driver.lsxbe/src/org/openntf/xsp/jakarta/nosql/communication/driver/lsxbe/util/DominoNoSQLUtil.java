@@ -88,19 +88,28 @@ public enum DominoNoSQLUtil {
 	private static final int ASCII_START = 48;
 
 	private static final String[] SMALL_INTEGERS = new String[100];
-	private static final int[][] ONE_CHOICE = new int[1][];
-	private static final int[][] TWO_CHOICES = new int[2][];
-	private static final int[][] THREE_CHOICES = new int[3][];
+	private static final ThreadLocal<int[][]> ONE_CHOICE = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[1][];
+		result[0] = new int[2];
+		return result;
+	});
+	private static final ThreadLocal<int[][]> TWO_CHOICES = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[2][];
+		result[0] = new int[2];
+		result[1] = new int[2];
+		return result;
+	});
+	private static final ThreadLocal<int[][]> THREE_CHOICES = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[3][];
+		result[0] = new int[2];
+		result[1] = new int[2];
+		result[2] = new int[2];
+		return result;
+	});
 	static {
 		for (int i = 0; i < SMALL_INTEGERS.length; i++) {
 			SMALL_INTEGERS[i] = Integer.toString(i);
 		}
-		ONE_CHOICE[0] = new int[2];
-		TWO_CHOICES[0] = new int[2];
-		TWO_CHOICES[1] = new int[2];
-		THREE_CHOICES[0] = new int[2];
-		THREE_CHOICES[1] = new int[2];
-		THREE_CHOICES[2] = new int[2];
 	}
 
 	/**
@@ -731,13 +740,13 @@ public enum DominoNoSQLUtil {
 		final int[][] result;
 		switch (choiceCount) {
 			case 1:
-				result = ONE_CHOICE;
+				result = ONE_CHOICE.get();
 				break;
 			case 2:
-				result = TWO_CHOICES;
+				result = TWO_CHOICES.get();
 				break;
 			case 3:
-				result = THREE_CHOICES;
+				result = THREE_CHOICES.get();
 				break;
 			default:
 				result = new int[choiceCount][];
