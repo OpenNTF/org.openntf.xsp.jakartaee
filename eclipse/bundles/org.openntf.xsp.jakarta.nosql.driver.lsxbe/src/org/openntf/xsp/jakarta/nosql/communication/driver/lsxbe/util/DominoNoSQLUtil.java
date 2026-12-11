@@ -26,6 +26,7 @@ import java.text.MessageFormat;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -33,13 +34,13 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalAccessor;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Vector;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 import java.util.zip.GZIPInputStream;
 
 import org.openntf.xsp.jakarta.nosql.mapping.extension.BooleanStorage;
@@ -87,19 +88,28 @@ public enum DominoNoSQLUtil {
 	private static final int ASCII_START = 48;
 
 	private static final String[] SMALL_INTEGERS = new String[100];
-	private static final int[][] ONE_CHOICE = new int[1][];
-	private static final int[][] TWO_CHOICES = new int[2][];
-	private static final int[][] THREE_CHOICES = new int[3][];
+	private static final ThreadLocal<int[][]> ONE_CHOICE = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[1][];
+		result[0] = new int[2];
+		return result;
+	});
+	private static final ThreadLocal<int[][]> TWO_CHOICES = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[2][];
+		result[0] = new int[2];
+		result[1] = new int[2];
+		return result;
+	});
+	private static final ThreadLocal<int[][]> THREE_CHOICES = ThreadLocal.withInitial(() -> {
+		int[][] result = new int[3][];
+		result[0] = new int[2];
+		result[1] = new int[2];
+		result[2] = new int[2];
+		return result;
+	});
 	static {
 		for (int i = 0; i < SMALL_INTEGERS.length; i++) {
 			SMALL_INTEGERS[i] = Integer.toString(i);
 		}
-		ONE_CHOICE[0] = new int[2];
-		TWO_CHOICES[0] = new int[2];
-		TWO_CHOICES[1] = new int[2];
-		THREE_CHOICES[0] = new int[2];
-		THREE_CHOICES[1] = new int[2];
-		THREE_CHOICES[2] = new int[2];
 	}
 
 	/**
@@ -158,10 +168,12 @@ public enum DominoNoSQLUtil {
 			DateTime dt = session.createDateTime(Date.from(inst));
 			dt.setAnyDate();
 			return dt;
+		} else if(value instanceof LocalDateTime ldt) {
+			Instant inst = ZonedDateTime.of(ldt, ZoneId.systemDefault()).toInstant();
+			return session.createDateTime(Date.from(inst));
 		} else if(value instanceof TemporalAccessor t) {
 			Instant inst = Instant.from(t);
-			DateTime dt = session.createDateTime(Date.from(inst));
-			return dt;
+			return session.createDateTime(Date.from(inst));
 		} else if(value == null) {
 			return null;
 		} else {
@@ -189,12 +201,19 @@ public enum DominoNoSQLUtil {
 	 * @param value the value to convert
 	 * @return a stock-JDK object representing the value
 	 */
-	@SuppressWarnings("unchecked")
 	public static Object toJavaFriendly(final lotus.domino.Database context, final Object value, final Optional<BooleanStorage> optBoolean) {
-		if(value instanceof Iterable i) {
-			return StreamSupport.stream(i.spliterator(), false)
-				.map(val -> toJavaFriendly(context, val, optBoolean))
-				.collect(Collectors.toList());
+		if(value instanceof Collection c) {
+			List<Object> result = new ArrayList<>(c.size());
+			for(Object o : c) {
+				result.add(toJavaFriendly(context, o, optBoolean));
+			}
+			return result;
+		} else if(value instanceof Iterable i) {
+			List<Object> result = new ArrayList<>();
+			for(Object o : i) {
+				result.add(toJavaFriendly(context, o, optBoolean));
+			}
+			return result;
 		} else if(value instanceof DateTime dt) {
 			try {
 				return toTemporal(context, dt);
@@ -242,17 +261,25 @@ public enum DominoNoSQLUtil {
 				String timePart = dt.getTimeOnly();
 				if(datePart == null || datePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
-					tempDoc.replaceItemValue(ITEM_TEMPTIME, dt);
-					String iso = (String)dt.getParent().evaluate(FORMULA_TOISOTIME, tempDoc).get(0);
-					Instant inst = dt.toJavaDate().toInstant();
-					int nano = inst.getNano();
-					iso += "." + nano; //$NON-NLS-1$
-					return LocalTime.from(DateTimeFormatter.ISO_LOCAL_TIME.parse(iso));
+					try {
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();
+						String iso = (String)dt.getParent().evaluate(FORMULA_TOISOTIME, tempDoc).get(0);
+						Instant inst = dt.toJavaDate().toInstant();
+						int nano = inst.getNano();
+						iso += "." + nano; //$NON-NLS-1$
+						return LocalTime.from(DateTimeFormatter.ISO_LOCAL_TIME.parse(iso));
+					} finally {
+						recycle(tempDoc);
+					}
 				} else if(timePart == null || timePart.isEmpty()) {
 					lotus.domino.Document tempDoc = context.createDocument();
-					tempDoc.replaceItemValue(ITEM_TEMPTIME, dt);
-					String iso = (String)dt.getParent().evaluate(FORMULA_TOISODATE, tempDoc).get(0);
-					return LocalDate.from(DateTimeFormatter.ISO_LOCAL_DATE.parse(iso));
+					try {
+						tempDoc.replaceItemValue(ITEM_TEMPTIME, dt).recycle();
+						String iso = (String)dt.getParent().evaluate(FORMULA_TOISODATE, tempDoc).get(0);
+						return LocalDate.from(DateTimeFormatter.ISO_LOCAL_DATE.parse(iso));
+					} finally {
+						recycle(tempDoc);
+					}
 				} else {
 					return dt.toJavaDate().toInstant();
 				}
@@ -305,6 +332,13 @@ public enum DominoNoSQLUtil {
 			return session.createDateTime(Date.from(dt.toInstant()));
 		} catch(DateTimeException e) {
 		}
+		
+		// Special handling for LocalDateTime, as LocalDate and LocalTime lossily convert from them
+		if(time instanceof LocalDateTime ldt) {
+			Instant inst = ZonedDateTime.of(ldt, ZoneId.systemDefault()).toInstant();
+			return session.createDateTime(Date.from(inst));
+		}
+		
 		try {
 			LocalDate localDate = LocalDate.from(time);
 			Date date = Date.from(ZonedDateTime.of(localDate, LocalTime.now(), ZoneId.systemDefault()).toInstant());
@@ -436,10 +470,10 @@ public enum DominoNoSQLUtil {
 					final int childCount = viewEntry.getChildCount();
 					switch (parameterCount) {
 						case 0:
-							result.append(childCount);
+							result.append(toString(childCount));
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							appendReplacing(columnVal, eqIndex + 1, toIndex, '%', toString(childCount),
 									result);
 							break;
@@ -476,7 +510,7 @@ public enum DominoNoSQLUtil {
 							result.append(toString(descendantCount));
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							appendReplacing(columnVal, eqIndex + 1, toIndex, '%',
 									toString(descendantCount),
 									result);
@@ -511,7 +545,7 @@ public enum DominoNoSQLUtil {
 					break;
 				case 'H':
 					// @DocLevel
-					result.append(viewEntry.getIndentLevel() + 1);
+					result.append(toString(viewEntry.getIndentLevel() + 1));
 					break;
 				case 'A': {
 					// @DocNumber
@@ -533,12 +567,12 @@ public enum DominoNoSQLUtil {
 							result.append(position);
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							switch (toIndex - eqIndex - 1) {
 								case 0:
 									int lastDot = position.lastIndexOf('.');
 									if (lastDot > -1) {
-										result.append(position, lastDot, position.length());
+										result.append(position, lastDot+1, position.length());
 									} else {
 										result.append(position);
 									}
@@ -564,10 +598,10 @@ public enum DominoNoSQLUtil {
 					// @DocParentNumber
 					// Same as above, just for the parent, so do the same thing and chomp off the
 					// last bit
-					position = position != null ? position : viewEntry.getPosition('.');
 					if (viewEntry.getIndentLevel() == 0) {
 						// Blank
 					} else {
+						position = position != null ? position : viewEntry.getPosition('.');
 						parameterCount = columnVal.charAt(fromIndex + 1) - ASCII_START;
 						switch (parameterCount) {
 							case 0: {
@@ -578,7 +612,7 @@ public enum DominoNoSQLUtil {
 								break;
 							}
 							case 1:
-								int eqIndex = columnVal.indexOf('=', fromIndex);
+								int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 								switch (toIndex - eqIndex - 1) {
 									case 0: {
 										int lastDot = position.lastIndexOf('.');
@@ -640,7 +674,7 @@ public enum DominoNoSQLUtil {
 							break;
 						case 1:
 							if (viewEntry.isCategory()) {
-								int eqIndex = columnVal.indexOf('=', fromIndex + 1);
+								int eqIndex = indexOf(columnVal, '=', fromIndex + 1, toIndex);
 								result.append(columnVal, eqIndex + 1, toIndex);
 							}
 							break;
@@ -683,9 +717,14 @@ public enum DominoNoSQLUtil {
 		}
 
 		// Append any remaining text
-		result.append(columnVal, toIndex + 1, columnVal.length());
+		if(toIndex > -1) {
+			result.append(columnVal, toIndex + 1, columnVal.length());
+		} else {
+			// Malformed: unclosed special text block, append the rest as-is
+			result.append(columnVal, start_pos, columnVal.length());
+		}
 
-		return result;
+		return result.toString();
 	}
 
 	/**
@@ -700,19 +739,19 @@ public enum DominoNoSQLUtil {
 		// indicating number of choices.
 		// Each of those is a Pascal-ish string like "<len>=<value>" with semicolons
 		// delimiting them
-		// e.g.: D2;5=opt 1;5=opt 2;5=opt 3
+		// e.g.: D3;5=opt 1;5=opt 2;5=opt 3
 
 		final int choiceCount = pattern.charAt(fromIndex) - ASCII_START;
 		final int[][] result;
 		switch (choiceCount) {
 			case 1:
-				result = ONE_CHOICE;
+				result = ONE_CHOICE.get();
 				break;
 			case 2:
-				result = TWO_CHOICES;
+				result = TWO_CHOICES.get();
 				break;
 			case 3:
-				result = THREE_CHOICES;
+				result = THREE_CHOICES.get();
 				break;
 			default:
 				result = new int[choiceCount][];
@@ -744,7 +783,7 @@ public enum DominoNoSQLUtil {
 			}
 		} else {
 			String choiceText = working.substring(choice[0], choice[1]);
-			choiceText = choiceText.replace("%", toString(count));
+			choiceText = choiceText.replace("%", toString(count)); //$NON-NLS-1$
 			result.append(choiceText);
 		}
 	}
@@ -766,7 +805,7 @@ public enum DominoNoSQLUtil {
 		int workingStart = startPos;
 		while (true) {
 			int needlePos = working.indexOf(needle, workingStart);
-			if (needlePos > -1) {
+			if (needlePos > -1 && needlePos < endPos) {
 				result.append(working, workingStart, needlePos);
 				result.append(newNeedle);
 				workingStart = needlePos + 1;
@@ -783,5 +822,10 @@ public enum DominoNoSQLUtil {
 			return SMALL_INTEGERS[i];
 		}
 		return Integer.toString(i);
+	}
+	
+	private static int indexOf(String haystack, int needle, int fromIndex, int toIndex) {
+		int pos = haystack.indexOf(needle, fromIndex);
+		return pos >= toIndex ? -1 : pos;
 	}
 }

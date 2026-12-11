@@ -101,7 +101,7 @@ public class TestNoSQLMail extends AbstractWebClientTest {
 				JsonArray results = response.readEntity(JsonArray.class);
 				assertFalse(results.isEmpty());
 				JsonObject memo = results.getJsonObject(0);
-				assertEquals(subject, memo.getString("subject", null));
+				assertEquals(subject, memo.getString("subject", null), () -> "Mismatch with response " + results);
 			}
 		}
 		

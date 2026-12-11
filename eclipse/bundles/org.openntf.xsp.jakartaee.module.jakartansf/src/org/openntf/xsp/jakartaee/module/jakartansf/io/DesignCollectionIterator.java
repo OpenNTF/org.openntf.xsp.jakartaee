@@ -118,7 +118,11 @@ public class DesignCollectionIterator implements Iterator<DesignCollectionIterat
 				if(StringUtil.isEmpty(value)) {
 					return 0;
 				} else {
-					return (long)Double.parseDouble(value);
+					try {
+						return (long)Double.parseDouble(value);
+					} catch(NumberFormatException e) {
+						throw new RuntimeException(MessageFormat.format("Encountered exception processing item value for \"{0}\"", itemName), e);
+					}
 				}
 			} else {
 				return 0;
