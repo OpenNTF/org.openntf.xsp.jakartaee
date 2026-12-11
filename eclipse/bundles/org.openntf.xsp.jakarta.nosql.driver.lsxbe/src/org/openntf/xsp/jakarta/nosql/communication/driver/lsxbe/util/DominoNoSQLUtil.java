@@ -717,7 +717,12 @@ public enum DominoNoSQLUtil {
 		}
 
 		// Append any remaining text
-		result.append(columnVal, toIndex + 1, columnVal.length());
+		if(toIndex > -1) {
+			result.append(columnVal, toIndex + 1, columnVal.length());
+		} else {
+			// Malformed: unclosed special text block, append the rest as-is
+			result.append(columnVal, start_pos, columnVal.length());
+		}
 
 		return result.toString();
 	}
