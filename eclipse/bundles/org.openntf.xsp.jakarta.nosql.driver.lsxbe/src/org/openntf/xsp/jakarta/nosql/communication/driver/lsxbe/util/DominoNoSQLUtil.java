@@ -473,7 +473,7 @@ public enum DominoNoSQLUtil {
 							result.append(toString(childCount));
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							appendReplacing(columnVal, eqIndex + 1, toIndex, '%', toString(childCount),
 									result);
 							break;
@@ -510,7 +510,7 @@ public enum DominoNoSQLUtil {
 							result.append(toString(descendantCount));
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							appendReplacing(columnVal, eqIndex + 1, toIndex, '%',
 									toString(descendantCount),
 									result);
@@ -567,7 +567,7 @@ public enum DominoNoSQLUtil {
 							result.append(position);
 							break;
 						case 1:
-							int eqIndex = columnVal.indexOf('=', fromIndex);
+							int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 							switch (toIndex - eqIndex - 1) {
 								case 0:
 									int lastDot = position.lastIndexOf('.');
@@ -612,7 +612,7 @@ public enum DominoNoSQLUtil {
 								break;
 							}
 							case 1:
-								int eqIndex = columnVal.indexOf('=', fromIndex);
+								int eqIndex = indexOf(columnVal, '=', fromIndex, toIndex);
 								switch (toIndex - eqIndex - 1) {
 									case 0: {
 										int lastDot = position.lastIndexOf('.');
@@ -674,7 +674,7 @@ public enum DominoNoSQLUtil {
 							break;
 						case 1:
 							if (viewEntry.isCategory()) {
-								int eqIndex = columnVal.indexOf('=', fromIndex + 1);
+								int eqIndex = indexOf(columnVal, '=', fromIndex + 1, toIndex);
 								result.append(columnVal, eqIndex + 1, toIndex);
 							}
 							break;
@@ -822,5 +822,10 @@ public enum DominoNoSQLUtil {
 			return SMALL_INTEGERS[i];
 		}
 		return Integer.toString(i);
+	}
+	
+	private static int indexOf(String haystack, int needle, int fromIndex, int toIndex) {
+		int pos = haystack.indexOf(needle, fromIndex);
+		return pos >= toIndex ? -1 : pos;
 	}
 }
