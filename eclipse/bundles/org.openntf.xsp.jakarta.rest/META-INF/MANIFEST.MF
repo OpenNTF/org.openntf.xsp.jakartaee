@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages Jakarta REST Support
 Bundle-SymbolicName: org.openntf.xsp.jakarta.rest;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.rest
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.openntf.xsp.jakarta.rest.RestActivator
 Bundle-Vendor: OpenNTF

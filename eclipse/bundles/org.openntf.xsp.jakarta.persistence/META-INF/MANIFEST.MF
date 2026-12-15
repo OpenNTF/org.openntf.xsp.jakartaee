@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.openntf.xsp.jakarta.persistence;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.persistence
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.openntf.xsp.jakarta.persistence.PersistenceActivator
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.xml.bind-api;bundle-version="4.0.0";visibility:=reexport,

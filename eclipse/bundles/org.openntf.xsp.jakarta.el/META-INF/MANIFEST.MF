@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages Jakarta Expression Language Support
 Bundle-SymbolicName: org.openntf.xsp.jakarta.el;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.el
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.el-api;bundle-version="4.0.0";visibility:=reexport

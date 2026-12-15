@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.openntf.xsp.jakarta.concurrency;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.concurrency
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.openntf.xsp.jakarta.concurrency.ConcurrencyActivator
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.enterprise.concurrent-api;bundle-version="3.1.0";visibility:=reexport
