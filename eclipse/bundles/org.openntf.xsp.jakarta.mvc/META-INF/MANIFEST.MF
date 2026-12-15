@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.openntf.xsp.jakarta.mvc;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.mvc
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.openntf.xsp.jakarta.mvc.MvcActivator
-Bundle-Version: 3.8.0
+Bundle-Version: 3.9.0.qualifier
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Import-Package: jakarta.annotation;version="[3.0.0,4.0.0)",

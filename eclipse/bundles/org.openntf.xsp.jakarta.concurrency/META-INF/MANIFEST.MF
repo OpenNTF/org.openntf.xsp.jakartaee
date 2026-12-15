@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.openntf.xsp.jakarta.concurrency;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.concurrency
 Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.openntf.xsp.jakarta.concurrency.ConcurrencyActivator
-Bundle-Version: 3.8.0
+Bundle-Version: 3.9.0.qualifier
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.enterprise.concurrent-api;bundle-version="3.1.0";visibility:=reexport
@@ -22,5 +22,5 @@ Import-Package: com.ibm.designer.runtime.domino.adapter,
  org.openntf.xsp.jakartaee.module;version="3.8.0",
  org.openntf.xsp.jakartaee.util;version="3.8.0",
  org.osgi.framework;version="1.8.0"
-Export-Package: org.openntf.xsp.jakarta.concurrency;version="3.8.0",
- org.openntf.xsp.jakarta.concurrency.jndi;version="3.8.0"
+Export-Package: org.openntf.xsp.jakarta.concurrency;version="3.9.0",
+ org.openntf.xsp.jakarta.concurrency.jndi;version="3.9.0"
