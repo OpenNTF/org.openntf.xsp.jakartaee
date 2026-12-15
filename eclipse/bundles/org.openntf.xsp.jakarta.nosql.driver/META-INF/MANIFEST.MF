@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages Jakarta NoSQL Driver
 Bundle-SymbolicName: org.openntf.xsp.jakarta.nosql.driver;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.nosql.driver
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Import-Package: jakarta.activation;version="2.0.0",

@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages JSON-P and JSON-B Support
 Bundle-SymbolicName: org.openntf.xsp.jakarta.json;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.json
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: org.eclipse.parsson.jakarta.json;bundle-version="1.0.0";visibility:=reexport,

@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages Jakarta Validation Support
 Bundle-SymbolicName: org.openntf.xsp.jakarta.validation;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.validation
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.validation.jakarta.validation-api;bundle-version="3.0.0";visibility:=reexport,

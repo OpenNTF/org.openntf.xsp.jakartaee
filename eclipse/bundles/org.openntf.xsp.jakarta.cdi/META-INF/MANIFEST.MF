@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages CDI Support
 Bundle-SymbolicName: org.openntf.xsp.jakarta.cdi;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakarta.cdi
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: jakarta.inject.jakarta.inject-api;bundle-version="[2.0.0,3.0.0)";visibility:=reexport,

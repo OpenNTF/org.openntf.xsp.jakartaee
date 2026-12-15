@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: XPages Jakarta EE Commons
 Bundle-SymbolicName: org.openntf.xsp.jakartaee.commons;singleton:=true
 Automatic-Module-Name: org.openntf.xsp.jakartaee.commons
-Bundle-Version: 3.8.0.qualifier
+Bundle-Version: 3.8.0
 Bundle-Vendor: OpenNTF
 Bundle-RequiredExecutionEnvironment: JavaSE-17
 Require-Bundle: com.ibm.domino.xsp.bootstrap;visibility:=reexport,
