@@ -15,6 +15,8 @@
  */
 package org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.impl;
 
+import static org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util.DominoNoSQLUtil.recycle;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.System.Logger;
@@ -33,7 +35,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +64,7 @@ import org.openntf.xsp.jakarta.nosql.communication.driver.ViewInfo;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.AbstractDominoDocumentCollectionManager;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.DQL;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.DQL.DQLTerm;
+import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityInfo;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.EntityUtil;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.QueryConverter;
 import org.openntf.xsp.jakarta.nosql.communication.driver.impl.QueryConverter.QueryConverterResult;
@@ -71,6 +73,7 @@ import org.openntf.xsp.jakarta.nosql.communication.driver.impl.ViewInfoImpl;
 import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.DatabaseSupplier;
 import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.SessionSupplier;
 import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util.DominoNoSQLUtil;
+import org.openntf.xsp.jakarta.nosql.communication.driver.lsxbe.util.UncheckedNotesException;
 import org.openntf.xsp.jakarta.nosql.driver.ExplainEvent;
 import org.openntf.xsp.jakarta.nosql.driver.NoSQLConfigurationBean;
 import org.openntf.xsp.jakarta.nosql.mapping.extension.DominoRepository.CalendarModScope;
@@ -86,7 +89,6 @@ import jakarta.enterprise.event.Event;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.spi.CDI;
 import jakarta.enterprise.util.TypeLiteral;
-import jakarta.nosql.Column;
 import jakarta.transaction.RollbackException;
 import jakarta.transaction.Status;
 import jakarta.transaction.SystemException;
@@ -113,7 +115,7 @@ import lotus.domino.ViewEntryCollection;
 import lotus.domino.ViewNavigator;
 
 public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocumentCollectionManager {
-	private final Logger log = System.getLogger(DefaultDominoDocumentCollectionManager.class.getName());
+	private static final Logger log = System.getLogger(DefaultDominoDocumentCollectionManager.class.getName());
 
 	private final Supplier<Database> supplier;
 	private final Supplier<Session> sessionSupplier;
@@ -155,10 +157,14 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			beginTransaction(database);
 
 			Document target = toDocument(entity, database, computeWithForm);
-			target.save();
+			try {
+				target.save();
+			} finally {
+				recycle(target);
+			}
 			return entity;
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -179,20 +185,30 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			beginTransaction(database);
 
-			Element id = entity.find(DominoConstants.FIELD_ID)
-				.orElseThrow(() -> new IllegalArgumentException(MessageFormat.format("Unable to find {0} in entity", DominoConstants.FIELD_ID)));
+			lotus.domino.Document target = findProfileOrNamedDocument(entity, database)
+				.orElseGet(() -> {
+					Element id = entity.find(DominoConstants.FIELD_ID)
+						.orElseThrow(() -> new IllegalArgumentException(MessageFormat.format("Unable to find {0} in entity", DominoConstants.FIELD_ID)));
 
-			lotus.domino.Document target = database.getDocumentByUNID((String)id.get());
-
-			EntityMetadata mapping = EntityUtil.getClassMapping(entity.name());
-			entityConverter.convertNoSQLEntity(entity, false, target, mapping);
-			if(computeWithForm) {
-				target.computeWithForm(false, false);
+					try {
+						return database.getDocumentByUNID(id.get(String.class));
+					} catch (NotesException e) {
+						throw new UncheckedNotesException(e);
+					}
+				});
+			try {
+				var entityInfo = EntityUtil.getEntityInfo(entity.name());
+				entityConverter.convertNoSQLEntity(entity, false, target, entityInfo);
+				if(computeWithForm) {
+					target.computeWithForm(false, false);
+				}
+				target.save();
+			} finally {
+				recycle(target);
 			}
-			target.save();
 			return entity;
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -220,7 +236,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				docs.removeAll(true);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -228,7 +244,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	public Stream<CommunicationEntity> select(final SelectQuery query) {
 		try {
 			String entityName = query.name();
-			EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+			var entityInfo = EntityUtil.getEntityInfo(entityName);
+			var mapping = entityInfo.entityMetadata();
 
 			QueryConverterResult queryResult = QueryConverter.select(query, mapping);
 
@@ -278,7 +295,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 							view = null;
 						}
 					} catch (NotesAPIException e) {
-						throw new RuntimeException(e);
+						throw new UncheckedNotesException(e);
 					} finally {
 						recycle(created);
 					}
@@ -304,14 +321,14 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					}
 				}
 				
-				result = entityConverter.convertQRPViewDocuments(database, view, mapping);
+				result = entityConverter.convertQRPViewDocuments(database, view, entityInfo);
 
 			} else {
 				DominoQuery dominoQuery = database.createDominoQuery();
 				preFireQuery(dominoQuery, dqlQuery, mapping.type());
 				DocumentCollection docs = dominoQuery.execute(dqlQuery);
 				try {
-					result = entityConverter.convertDocuments(docs, mapping);
+					result = entityConverter.convertDocuments(docs, entityInfo);
 				} finally {
 					recycle(dominoQuery);
 				}
@@ -326,15 +343,16 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 
 			return result;
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
 	@SuppressWarnings("unchecked")
 	@Override
 	public Stream<CommunicationEntity> viewEntryQuery(final String entityName, final String viewName, final PageRequest pagination,
-			final Sort sorts, final int maxLevel, final boolean docsOnly, final ViewQuery viewQuery, final boolean singleResult) {
-		EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+			final Sort sorts, final int maxLevel, final boolean docsOnly, final boolean processSpecialText, final ViewQuery viewQuery, final boolean singleResult) {
+		log.log(Level.TRACE, () -> MessageFormat.format("viewEntryQuery for {0} with processSpecialText {1}", viewName, processSpecialText));
+		var entityInfo = EntityUtil.getEntityInfo(entityName);
 
 		if(viewQuery != null && viewQuery.getKey() != null && singleResult) {
 			try {
@@ -342,36 +360,48 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				beginTransaction(database);
 				View view = database.getView(viewName);
 				Objects.requireNonNull(view, () -> "Unable to open view: " + viewName);
-
-				Object keys = DominoNoSQLUtil.toDominoFriendly(database.getParent(), viewQuery.getKey(), Optional.empty());
-				Vector<Object> vecKeys;
-				if(keys instanceof Vector v) {
-					vecKeys = v;
-				} else {
-					vecKeys = new Vector<>(Arrays.asList(keys));
+				try {
+					Object keys = DominoNoSQLUtil.toDominoFriendly(database.getParent(), viewQuery.getKey(), Optional.empty());
+					Vector<Object> vecKeys;
+					if(keys instanceof Vector v) {
+						vecKeys = v;
+					} else {
+						vecKeys = new Vector<>(List.of(keys));
+					}
+					ViewEntry entry = view.getEntryByKey(vecKeys, viewQuery.isExact());
+					if(entry == null) {
+						return Stream.empty();
+					} else {
+						try {
+							return Stream.of(entityConverter.convertViewEntry(entityName, entry, entityInfo, processSpecialText));
+						} finally {
+							recycle(entry);
+						}
+					}
+				} finally {
+					recycle(view);
 				}
-				ViewEntry entry = view.getEntryByKey(vecKeys, viewQuery.isExact());
-				if(entry == null) {
-					return Stream.empty();
-				}
-				return Stream.of(entityConverter.convertViewEntry(entityName, entry, mapping));
 			} catch(NotesException e) {
-				throw new RuntimeException(e);
+				throw new UncheckedNotesException(e);
 			}
 		}
 
-		return buildNavigtor(viewName, pagination, sorts, maxLevel, viewQuery, singleResult, mapping,
+		return buildNavigtor(viewName, pagination, sorts, maxLevel, processSpecialText, viewQuery, singleResult, entityInfo,
 			(nav, limit, didSkip, didKey) -> {
 				try {
 					if(nav instanceof ViewNavigator vn) {
-						return entityConverter.convertViewEntries(entityName, vn, didSkip, didKey, limit, docsOnly, mapping);
+						return entityConverter.convertViewEntries(entityName, vn, didSkip, didKey, limit, docsOnly, entityInfo, processSpecialText);
 					} else if(nav instanceof ViewEntryCollection vec) {
-						return entityConverter.convertViewEntries(entityName, vec, didSkip, didKey, limit, docsOnly, mapping);
+						return entityConverter.convertViewEntries(entityName, vec, didSkip, didKey, limit, docsOnly, entityInfo, processSpecialText);
+					} else if(nav instanceof Base base) {
+						String baseStr = String.valueOf(base);
+						recycle(base);
+						throw new IllegalStateException("Cannot process " + baseStr);
 					} else {
 						throw new IllegalStateException("Cannot process " + nav);
 					}
 				} catch (NotesException e) {
-					throw new RuntimeException(e);
+					throw new UncheckedNotesException(e);
 				}
 			}
 		);
@@ -381,7 +411,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	@Override
 	public Stream<CommunicationEntity> viewDocumentQuery(final String entityName, final String viewName, final PageRequest pagination,
 			final Sort sorts, final int maxLevel, final ViewQuery viewQuery, final boolean singleResult, final boolean distinct) {
-		EntityMetadata mapping = EntityUtil.getClassMapping(entityName);
+		var entityInfo = EntityUtil.getEntityInfo(entityName);
 
 		if(viewQuery != null && viewQuery.getKey() != null && singleResult) {
 			try {
@@ -395,31 +425,39 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				if(keys instanceof Vector v) {
 					vecKeys = v;
 				} else {
-					vecKeys = new Vector<>(Arrays.asList(keys));
+					vecKeys = new Vector<>(List.of(keys));
 				}
 				lotus.domino.Document doc = view.getDocumentByKey(vecKeys, viewQuery.isExact());
 				if(doc == null) {
 					return Stream.empty();
+				} else {
+					try {
+						return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, entityInfo)));
+					} finally {
+						recycle(doc);
+					}
 				}
-				Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(mapping);
-				return Stream.of(CommunicationEntity.of(entityName, entityConverter.convertDominoDocument(doc, mapping, itemTypes)));
 			} catch(NotesException e) {
-				throw new RuntimeException(e);
+				throw new UncheckedNotesException(e);
 			}
 		}
 
-		return buildNavigtor(viewName, pagination, sorts, maxLevel, viewQuery, singleResult, mapping,
+		return buildNavigtor(viewName, pagination, sorts, maxLevel, false, viewQuery, singleResult, entityInfo,
 			(nav, limit, didSkip, didKey) -> {
 				try {
 					if(nav instanceof ViewNavigator vn) {
-						return entityConverter.convertViewDocuments(entityName, vn, didSkip, didKey, limit, distinct, mapping);
+						return entityConverter.convertViewDocuments(entityName, vn, didSkip, didKey, limit, distinct, entityInfo);
 					} else if(nav instanceof ViewEntryCollection vec) {
-						return entityConverter.convertViewDocuments(entityName, vec, didSkip, didKey, limit, distinct, mapping);
+						return entityConverter.convertViewDocuments(entityName, vec, didSkip, didKey, limit, distinct, entityInfo);
+					} else if(nav instanceof Base base) {
+						String baseStr = String.valueOf(base);
+						recycle(base);
+						throw new IllegalStateException("Cannot process " + baseStr);
 					} else {
 						throw new IllegalStateException("Cannot process " + nav);
 					}
 				} catch (NotesException e) {
-					throw new RuntimeException(e);
+					throw new UncheckedNotesException(e);
 				}
 			}
 		);
@@ -439,10 +477,14 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 		try {
 			lotus.domino.Document doc = database.getDocumentByUNID(entityId);
 			if(doc != null) {
-				doc.putInFolder(folderName);
+				try {
+					doc.putInFolder(folderName);
+				} finally {
+					recycle(doc);
+				}
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -464,7 +506,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				doc.removeFromFolder(folderName);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -481,9 +523,13 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			String dqlString = dql.toString();
 			preFireQuery(dominoQuery, dqlString, mapping.type());
 			DocumentCollection result = dominoQuery.execute(dqlString);
-			return result.getCount();
+			try {
+				return result.getCount();
+			} finally {
+				recycle(result);
+			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 
 	}
@@ -495,9 +541,15 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			beginTransaction(database);
 			lotus.domino.Document doc = database.getDocumentByUNID(unid);
 			// TODO consider checking the form
-			return doc != null;
+			if(doc != null) {
+				recycle(doc);
+				return true;
+			} else {
+				return false;
+			}
 		} catch(NotesException e) {
 			// Assume it doesn't exist
+			log.log(Level.DEBUG, MessageFormat.format("Encountered exception checking existence of entity by UNID {0}", unid), e);
 			return false;
 		}
 	}
@@ -511,6 +563,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			return processDocument(entityName, doc);
 		} catch(NotesException e) {
 			// Assume it doesn't exist
+			log.log(Level.DEBUG, MessageFormat.format("Encountered exception opening entity of type {0} with note ID {1}", entityName, noteId), e);
 			return Optional.empty();
 		}
 	}
@@ -524,6 +577,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			return processDocument(entityName, doc);
 		} catch(NotesException e) {
 			// Assume it doesn't exist
+			log.log(Level.DEBUG, () -> MessageFormat.format("Encountered exception opening entity of type {0} with note UNID {1}", entityName, id), e);
 			return Optional.empty();
 		}
 	}
@@ -542,6 +596,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			return processDocument(entityName, doc);
 		} catch(NotesException e) {
 			// Assume it doesn't exist
+			log.log(Level.DEBUG, () -> MessageFormat.format("Encountered exception opening entity of type {0} with document name \"{1}\" and user name \"{2}\"", entityName, name, userName), e);
 			return Optional.empty();
 		}
 	}
@@ -555,6 +610,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			return processDocument(entityName, doc);
 		} catch(NotesException e) {
 			// Assume it doesn't exist
+			log.log(Level.DEBUG, () -> MessageFormat.format("Encountered exception opening entity of type {0} with profile name \"{1}\" and user name \"{2}\"", entityName, profileName, userName), e);
 			return Optional.empty();
 		}
 	}
@@ -598,7 +654,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 									return new ViewColumnInfoImpl(columnTitle, itemName, sortOrder, resortOrders, categorized);
 
 								} catch(NotesException e) {
-									throw new RuntimeException(e);
+									throw new UncheckedNotesException(e);
 								}
 							})
 							.collect(Collectors.toList());
@@ -606,17 +662,13 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 
 						return new ViewInfoImpl(type, title, aliases, unid, selectionFormula, columnInfo);
 					} catch(NotesException e) {
-						throw new RuntimeException(e);
+						throw new UncheckedNotesException(e);
 					} finally {
-						try {
-							view.recycle();
-						} catch(NotesException e) {
-							// ignore
-						}
+						recycle(view);
 					}
 				});
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -626,17 +678,20 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			Session session = database.getParent();
 			NotesCalendar cal = session.getCalendar(database);
-
-			DateTime startDt = DominoNoSQLUtil.fromTemporal(session, start);
-			DateTime endDt = DominoNoSQLUtil.fromTemporal(session, end);
-
-			if(pagination != null) {
-				return cal.readRange(startDt, endDt, (int)(pagination.size() * (pagination.page()-1)), pagination.size());
-			} else {
-				return cal.readRange(startDt, endDt);
-			}
+			try {
+				DateTime startDt = DominoNoSQLUtil.fromTemporal(session, start);
+				DateTime endDt = DominoNoSQLUtil.fromTemporal(session, end);
+	
+				if(pagination != null) {
+					return cal.readRange(startDt, endDt, (int)(pagination.size() * (pagination.page()-1)), pagination.size());
+				} else {
+					return cal.readRange(startDt, endDt);
+				}
+			} finally {
+				recycle(cal);
+			}		
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -646,16 +701,22 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			Session session = database.getParent();
 			NotesCalendar cal = session.getCalendar(database);
-
-			NotesCalendarEntry entry = cal.getEntry(uid);
 			try {
-				return Optional.of(entry.read());
-			} catch(NotesException e) {
-				// Accessor methods throw exceptions when the entry doesn't exist
-				return Optional.empty();
+				NotesCalendarEntry entry = cal.getEntry(uid);
+				try {
+					return Optional.of(entry.read());
+				} catch(NotesException e) {
+					// Accessor methods throw exceptions when the entry doesn't exist
+					log.log(Level.DEBUG, MessageFormat.format("Encountered exception reading calendar entry with UID {0}", uid), e);
+					return Optional.empty();
+				} finally {
+					recycle(entry);
+				}
+			} finally {
+				recycle(cal);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -665,11 +726,18 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			Session session = database.getParent();
 			NotesCalendar cal = session.getCalendar(database);
-
-			NotesCalendarEntry entry = cal.createEntry(icalData, sendInvitations ? 0 : NotesCalendar.CS_WRITE_DISABLE_IMPLICIT_SCHEDULING);
-			return entry.getUID();
+			try {
+				NotesCalendarEntry entry = cal.createEntry(icalData, sendInvitations ? 0 : NotesCalendar.CS_WRITE_DISABLE_IMPLICIT_SCHEDULING);
+				try {
+					return entry.getUID();
+				} finally {
+					recycle(entry);
+				}
+			} finally {
+				recycle(cal);
+			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -680,16 +748,23 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			Session session = database.getParent();
 			NotesCalendar cal = session.getCalendar(database);
-
-			NotesCalendarEntry entry = cal.getEntry(uid);
-			int flags = (sendInvitations ? 0 : NotesCalendar.CS_WRITE_DISABLE_IMPLICIT_SCHEDULING) | (overwrite ? NotesCalendar.CS_WRITE_MODIFY_LITERAL : 0);
-			if(StringUtil.isEmpty(recurId)) {
-				entry.update(icalData, comment, flags);
-			} else {
-				entry.update(icalData, comment, flags, recurId);
+			try {
+				NotesCalendarEntry entry = cal.getEntry(uid);
+				try {
+					int flags = (sendInvitations ? 0 : NotesCalendar.CS_WRITE_DISABLE_IMPLICIT_SCHEDULING) | (overwrite ? NotesCalendar.CS_WRITE_MODIFY_LITERAL : 0);
+					if(StringUtil.isEmpty(recurId)) {
+						entry.update(icalData, comment, flags);
+					} else {
+						entry.update(icalData, comment, flags, recurId);
+					}
+				} finally {
+					recycle(entry);
+				}
+			} finally {
+				recycle(cal);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -699,27 +774,34 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			Database database = supplier.get();
 			Session session = database.getParent();
 			NotesCalendar cal = session.getCalendar(database);
-
-			NotesCalendarEntry entry = cal.getEntry(uid);
-			if(StringUtil.isEmpty(recurId)) {
-				entry.remove();
-			} else {
-				int scopeVal;
-				if(scope == null) {
-					scopeVal = 0;
-				} else {
-					scopeVal = switch (scope) {
-						case ALL -> 1;
-						case FUTURE -> 3;
-						case PREV -> 2;
-						case CURRENT -> 0;
-						default -> 0;
-					};
+			try {
+				NotesCalendarEntry entry = cal.getEntry(uid);
+				try {
+					if(StringUtil.isEmpty(recurId)) {
+						entry.remove();
+					} else {
+						int scopeVal;
+						if(scope == null) {
+							scopeVal = 0;
+						} else {
+							scopeVal = switch (scope) {
+								case ALL -> 1;
+								case FUTURE -> 3;
+								case PREV -> 2;
+								case CURRENT -> 0;
+								default -> 0;
+							};
+						}
+						entry.remove(scopeVal, recurId);
+					}
+				} finally {
+					recycle(entry);
 				}
-				entry.remove(scopeVal, recurId);
+			} finally {
+				recycle(cal);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 	
@@ -747,7 +829,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			
 			return new AccessRights(name, level, privileges, roles);
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 	
@@ -758,14 +840,18 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			beginTransaction(database);
 
 			Document target = toDocument(entity, database, computeWithForm);
-			target.send(attachForm);
-			if(save) {
-				target.save();
+			try {
+				target.send(attachForm);
+				if(save) {
+					target.save();
+				}
+			} finally {
+				recycle(target);
 			}
 			
 			return entity;
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 	
@@ -784,10 +870,10 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					return OffsetDateTime.ofInstant(inst, ZoneId.systemDefault());
 				}
 			} finally {
-				dtMod.recycle();
+				recycle(dtMod);
 			}
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
@@ -800,7 +886,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 	// *******************************************************************************
 
 	@SuppressWarnings("unchecked")
-	private <T> T buildNavigtor(final String viewName, final PageRequest pagination, final Sort<?> sorts, final int maxLevel, final ViewQuery viewQuery, final boolean singleResult, final EntityMetadata mapping, final NavFunction<T> consumer) {
+	private <T> T buildNavigtor(final String viewName, final PageRequest pagination, final Sort<?> sorts, final int maxLevel, final boolean processSpecialText, final ViewQuery viewQuery, final boolean singleResult, final EntityInfo entityInfo, final NavFunction<T> consumer) {
 		try {
 			if(StringUtil.isEmpty(viewName)) {
 				throw new IllegalArgumentException("viewName cannot be empty");
@@ -811,7 +897,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			View view = database.getView(viewName);
 			Objects.requireNonNull(view, () -> "Unable to open view: " + viewName);
 			view.setAutoUpdate(false);
-			applySorts(view, sorts, mapping, viewQuery, pagination);
+			applySorts(view, sorts, entityInfo.entityMetadata(), viewQuery, pagination);
 
 			long limit = 0;
 			boolean didSkip = false;
@@ -840,13 +926,6 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 				return consumer.apply(entries, limit, didSkip, false);
 			}
 
-			// Override anything above if we were told to get a single view entry
-			if(viewQuery != null && viewQuery.getKey() != null) {
-				if(singleResult) {
-					limit = 1;
-				}
-			}
-
 			boolean didKey = false;
 			ViewNavigator nav;
 			String category = viewQuery == null ? null : viewQuery.getCategory();
@@ -857,7 +936,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 					if(keys instanceof Vector v) {
 						vecKeys = v;
 					} else {
-						vecKeys = new Vector<>(Arrays.asList(keys));
+						vecKeys = new Vector<>(List.of(keys));
 					}
 					nav = view.createViewNavFromKey(vecKeys, viewQuery.isExact());
 					didKey = true;
@@ -867,20 +946,9 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			} else {
 				nav = view.createViewNavFromCategory(category);
 			}
-
-			// Check if the class requests count data and skip reading if not
-			boolean requestsCounts = mapping.fields()
-				.stream()
-				.map(EntityUtil::getNativeField)
-				.map(f -> f.getAnnotation(Column.class))
-				.filter(Objects::nonNull)
-				.map(Column::value)
-				.anyMatch(name ->
-					DominoConstants.FIELD_CHILDCOUNT.equals(name)
-					|| DominoConstants.FIELD_SIBLINGCOUNT.equals(name)
-					|| DominoConstants.FIELD_DESCENDANTCOUNT.equals(name)
-				);
-			if(!requestsCounts) {
+			// Check if the class requests count data and skip reading if not.
+			// If special text needs processing, always read this data
+			if(!EntityUtil.needsCountData(entityInfo.entityMetadata(), processSpecialText)) {
 				nav.setEntryOptions(ViewNavigator.VN_ENTRYOPT_NOCOUNTDATA);
 			}
 
@@ -908,11 +976,11 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 
 			return consumer.apply(nav, limit, didSkip, didKey);
 		} catch(NotesException e) {
-			throw new RuntimeException(e);
+			throw new UncheckedNotesException(e);
 		}
 	}
 
-	private Database getQrpDatabase(final Session session, final Database database) throws NotesException {
+	private static Database getQrpDatabase(final Session session, final Database database) throws NotesException {
 		String server = database.getServer();
 		String filePath = database.getFilePath();
 
@@ -920,15 +988,19 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			String fileName = EntityUtil.md5(server + filePath) + ".nsf"; //$NON-NLS-1$
 
 			Path dest = DominoNoSQLUtil.getQrpDirectory()
-				.orElseGet(() -> DominoNoSQLUtil.getTempDirectory().resolve(getClass().getPackageName()));
+				.orElseGet(() -> DominoNoSQLUtil.getTempDirectory().resolve(DefaultDominoDocumentCollectionManager.class.getPackageName()));
 			Files.createDirectories(dest);
 			Path dbPath = dest.resolve(fileName);
 
 			Database qrp = session.getDatabase("", dbPath.toString()); //$NON-NLS-1$
 			if(!qrp.isOpen()) {
-				qrp.recycle();
+				recycle(qrp);
 				DbDirectory dbDir = session.getDbDirectory(null);
-				qrp = dbDir.createDatabase(dbPath.toString(), true);
+				try {
+					qrp = dbDir.createDatabase(dbPath.toString(), true);
+				} finally {
+					recycle(dbDir);
+				}
 				qrp.encrypt();
 
 				ACL acl = qrp.getACL();
@@ -938,40 +1010,42 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			}
 			return qrp;
 		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+			throw new UncheckedIOException(MessageFormat.format("Encountered an IOException while creating a QRP database for {0}", database.getFilePath()), e);
 		}
 
 	}
 
-	private static void recycle(final Object... objects) {
-		for(Object obj : objects) {
-			if(obj instanceof Base b) {
-				try {
-					b.recycle();
-				} catch (NotesException e) {
-					// Ignore
-				}
-			}
-		}
-	}
-
+	/**
+	 * Converts the provided Document to a generic NoSQL entity.
+	 * 
+	 * <p>As a side effect, this method recycles the document.</p>
+	 * 
+	 * @param entityName the name of the destination entity
+	 * @param doc the {@link Document} to convert
+	 * @return an {@link Optional} describing the NoSQL intermediate form, or an empty
+	 *         one if the Document cannot be processed
+	 * @throws NotesException if there is an unexpected exception processing the Document
+	 */
 	private Optional<CommunicationEntity> processDocument(final String entityName, final lotus.domino.Document doc) throws NotesException {
 		if(doc != null) {
-			if(doc.isDeleted()) {
-				return Optional.empty();
-			} else if(!doc.isValid()) {
-				return Optional.empty();
+			try {
+				if(doc.isDeleted()) {
+					return Optional.empty();
+				} else if(!doc.isValid()) {
+					return Optional.empty();
+				}
+				String unid = doc.getUniversalID();
+				if(unid == null || unid.isEmpty()) {
+					return Optional.empty();
+				}
+	
+				// TODO consider checking the form
+				var entityInfo = EntityUtil.getEntityInfo(entityName);
+				List<Element> result = entityConverter.convertDominoDocument(doc, entityInfo);
+				return Optional.of(CommunicationEntity.of(entityName, result));
+			} finally {
+				recycle(doc);
 			}
-			String unid = doc.getUniversalID();
-			if(unid == null || unid.isEmpty()) {
-				return Optional.empty();
-			}
-
-			// TODO consider checking the form
-			EntityMetadata EntityMetadata = EntityUtil.getClassMapping(entityName);
-			Map<String, Class<?>> itemTypes = EntityUtil.getItemTypes(EntityMetadata);
-			List<Element> result = entityConverter.convertDominoDocument(doc, EntityMetadata, itemTypes);
-			return Optional.of(CommunicationEntity.of(entityName, result));
 		} else {
 			return Optional.empty();
 		}
@@ -1061,8 +1135,21 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 							database.transactionBegin();
 						}
 
-
-					} catch (IllegalStateException | RollbackException | SystemException | NotesException e) {
+					} catch(NotesException e) {
+						if(e.id == 4864) {
+							// "Transactional Logging must be enabled for this function"
+							log.log(Level.ERROR, "Transactional logging is not enabled for this server; skipping transaction registration", e);
+							if(res != null) {
+								try {
+									t.delistResource(res, XAResource.TMNOFLAGS);
+								} catch (IllegalStateException | SystemException e1) {
+									// Ignore
+								}
+							}
+						} else {
+							log.log(Level.ERROR, MessageFormat.format("Encountered unexpected exception enlisting the transaction resource (Status 0x{0})", Integer.toHexString(e.id)), e);
+						}
+					} catch (IllegalStateException | RollbackException | SystemException e) {
 						if(log.isLoggable(Level.ERROR)) {
 							if(e instanceof NotesException ne && ne.id == 4864) {
 								// "Transactional Logging must be enabled for this function"
@@ -1084,24 +1171,34 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 		}
 	}
 	
+	private Optional<lotus.domino.Document> findProfileOrNamedDocument(CommunicationEntity entity, Database database) throws NotesException {
+		var maybeName = entity.find(DominoConstants.FIELD_NOTENAME, String.class);
+		var maybeProfileName = entity.find(DominoConstants.FIELD_PROFILENAME, String.class);
+		if(maybeName.isPresent() && StringUtil.isNotEmpty(maybeName.get())) {
+			var maybeUserName = entity.find(DominoConstants.FIELD_USERNAME, String.class);
+			if(maybeUserName.isPresent() && StringUtil.isNotEmpty(maybeUserName.get())) {
+				return Optional.of(database.getNamedDocument(maybeName.get(), maybeUserName.get()));
+			} else {
+				return Optional.of(database.getNamedDocument(maybeName.get()));
+			}
+		} else if(maybeProfileName.isPresent() && StringUtil.isNotEmpty(maybeProfileName.get())) {
+			var maybeUserName = entity.find(DominoConstants.FIELD_PROFILEKEY, String.class);
+			return Optional.of(database.getProfileDocument(maybeProfileName.get(), maybeUserName.orElse(null)));
+		} else {
+			return Optional.empty();
+		}
+	}
+	
 	private Document toDocument(CommunicationEntity entity, Database database, boolean computeWithForm) throws NotesException {
 		// Special handling for named and profile notes
-		lotus.domino.Document target;
-		Optional<Element> maybeName = entity.find(DominoConstants.FIELD_NOTENAME);
-		Optional<Element> maybeProfileName = entity.find(DominoConstants.FIELD_PROFILENAME);
-		if(maybeName.isPresent() && StringUtil.isNotEmpty(maybeName.get().get(String.class))) {
-			Optional<Element> maybeUserName = entity.find(DominoConstants.FIELD_USERNAME);
-			if(maybeUserName.isPresent() && StringUtil.isNotEmpty(maybeUserName.get().get(String.class))) {
-				target = database.getNamedDocument(maybeName.get().get(String.class), maybeUserName.get().get(String.class));
-			} else {
-				target = database.getNamedDocument(maybeName.get().get(String.class));
-			}
-		} else if(maybeProfileName.isPresent() && StringUtil.isNotEmpty(maybeProfileName.get().get(String.class))) {
-			Optional<Element> maybeUserName = entity.find(DominoConstants.FIELD_PROFILEKEY);
-			target = database.getProfileDocument(maybeProfileName.get().get(String.class), maybeUserName.map(d -> d.get(String.class)).orElse(null));
-		} else {
-			target = database.createDocument();
-		}
+		lotus.domino.Document target = findProfileOrNamedDocument(entity, database)
+			.orElseGet(() -> {
+				try {
+					return database.createDocument();
+				} catch (NotesException e) {
+					throw new UncheckedNotesException(e);
+				}
+			});
 
 		Optional<String> maybeId = entity.find(DominoConstants.FIELD_ID, String.class);
 		if(maybeId.isPresent() && !StringUtil.isEmpty(maybeId.get())) {
@@ -1111,8 +1208,8 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			entity.add(Element.of(DominoConstants.FIELD_ID, target.getUniversalID()));
 		}
 
-		EntityMetadata mapping = EntityUtil.getClassMapping(entity.name());
-		entityConverter.convertNoSQLEntity(entity, false, target, mapping);
+		var entityInfo = EntityUtil.getEntityInfo(entity.name());
+		entityConverter.convertNoSQLEntity(entity, false, target, entityInfo);
 
 		if(computeWithForm) {
 			target.computeWithForm(false, false);
@@ -1200,7 +1297,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			try {
 				database.transactionCommit();
 			} catch (NotesException e) {
-				throw new RuntimeException(e);
+				throw new UncheckedNotesException(e);
 			}
 		}
 
@@ -1249,7 +1346,7 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			try {
 				database.transactionRollback();
 			} catch (NotesException e) {
-				throw new RuntimeException(e);
+				throw new UncheckedNotesException(e);
 			}
 		}
 

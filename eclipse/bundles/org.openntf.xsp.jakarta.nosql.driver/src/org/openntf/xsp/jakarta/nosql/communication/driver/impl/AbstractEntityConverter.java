@@ -15,7 +15,6 @@
  */
 package org.openntf.xsp.jakarta.nosql.communication.driver.impl;
 
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
@@ -23,8 +22,6 @@ import java.math.RoundingMode;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.Vector;
-
-import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
 
 /**
  * Contains methods common among multiple driver implementations when converting
@@ -35,25 +32,13 @@ import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
  */
 public abstract class AbstractEntityConverter {
 
-	protected <T extends Annotation> Optional<T> getFieldAnnotation(final EntityMetadata classMapping, final String fieldName, final Class<T> annotation) {
-		if(classMapping == null) {
+	protected Optional<Type> getFieldType(final EntityInfo entityInfo, final String fieldName) {
+		if(entityInfo.entityMetadata() == null) {
 			return Optional.empty();
 		}
-		return classMapping.fields()
+		return entityInfo.entityMetadata().fields()
 			.stream()
-			.filter(field -> fieldName.equals(field.name()))
-			.findFirst()
-			.map(EntityUtil::getNativeField)
-			.map(field -> field.getAnnotation(annotation));
-	}
-
-	protected Optional<Type> getFieldType(final EntityMetadata classMapping, final String fieldName) {
-		if(classMapping == null) {
-			return Optional.empty();
-		}
-		return classMapping.fields()
-			.stream()
-			.filter(field -> fieldName.equals(field.name()))
+			.filter(field -> fieldName.equalsIgnoreCase(field.name()))
 			.findFirst()
 			.map(EntityUtil::getNativeField)
 			.map(Field::getGenericType);

@@ -15,6 +15,7 @@
  */
 package org.openntf.xsp.jakarta.nosql.communication.driver.impl;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -25,11 +26,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.PrivilegedAction;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.ServiceLoader;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.TreeMap;
 
 import org.eclipse.jnosql.communication.ValueWriter;
 import org.eclipse.jnosql.mapping.metadata.ClassInformationNotFoundException;
@@ -37,6 +40,7 @@ import org.eclipse.jnosql.mapping.metadata.EntitiesMetadata;
 import org.eclipse.jnosql.mapping.metadata.EntityMetadata;
 import org.eclipse.jnosql.mapping.metadata.FieldMetadata;
 import org.eclipse.jnosql.mapping.reflection.DefaultFieldMetadata;
+import org.openntf.xsp.jakarta.nosql.communication.driver.DominoConstants;
 import org.openntf.xsp.jakarta.nosql.mapping.extension.DocumentConfig;
 
 import jakarta.activation.MimetypesFileTypeMap;
@@ -49,7 +53,7 @@ import jakarta.nosql.Column;
  * @author Jesse Gallagher
  * @since 2.9.0
  */
-@SuppressWarnings({ "removal", "deprecation" })
+@SuppressWarnings({ "removal", "deprecation", "unchecked" })
 public enum EntityUtil {
 	;
 	
@@ -67,6 +71,7 @@ public enum EntityUtil {
 	private static final Field fieldField;
 	
 	private static final Method osgiLookupMethod;
+	private static final List<ValueWriter<Object, Object>> NON_OSGI_WRITERS;
 	
 	static {
 		fieldField = AccessController.doPrivileged((PrivilegedAction<Field>)() -> {
@@ -91,6 +96,16 @@ public enum EntityUtil {
 				throw new RuntimeException(e);
 			}
 		});
+		
+		if(osgiLookupMethod == null) {
+			// Use the usual ServiceLoader
+			NON_OSGI_WRITERS = ServiceLoader.load(ValueWriter.class).stream()
+				.map(ServiceLoader.Provider::get)
+				.map(vw -> (ValueWriter<Object, Object>)vw)
+				.toList();
+		} else {
+			NON_OSGI_WRITERS = null;
+		}
 	}
 
 	public static EntityMetadata getClassMapping(final String entityName) {
@@ -102,14 +117,39 @@ public enum EntityUtil {
 			return null;
 		}
 	}
+	
+	public static EntityInfo getEntityInfo(final String entityName) {
+		var metadata = getClassMapping(entityName);
+		var itemTypes = getItemTypes(metadata);
+		var normalizedItemNames = getNormalizedItemNames(metadata);
+		var fieldAnnotations = getFieldAnnotations(metadata);
+		return new EntityInfo(metadata, itemTypes, normalizedItemNames, fieldAnnotations);
+	}
 
-	public static Map<String, Class<?>> getItemTypes(final EntityMetadata classMapping) {
-		return classMapping == null ? Collections.emptyMap() : classMapping.fields()
-			.stream()
-			.collect(Collectors.toMap(
-				(Function<? super FieldMetadata, ? extends String>) FieldMetadata::name,
-				f -> getNativeField(f).getType()
-			));
+	private static Map<String, Class<?>> getItemTypes(final EntityMetadata classMapping) {
+		if(classMapping != null) {
+			var result = new TreeMap<String, Class<?>>(String.CASE_INSENSITIVE_ORDER);
+			for(var field : classMapping.fields()) {
+				result.put(field.name(), getNativeField(field).getType());
+			}
+			return result;
+		} else {
+			return Collections.emptyMap();
+		}
+	}
+	
+	private static Map<String, String> getNormalizedItemNames(final EntityMetadata classMapping) {
+		if(classMapping != null) {
+			Map<String, String> result = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+			for(String name : classMapping.fieldsName()) {
+				if(!DominoConstants.FIELD_ID.equals(name)) {
+					result.put(name, name);
+				}
+			}
+			return result;
+		} else {
+			return Collections.emptyMap();
+		}
 	}
 
 	/**
@@ -152,14 +192,10 @@ public enum EntityUtil {
 		}
 	}
 	
-	@SuppressWarnings("unchecked")
+	
 	public static List<ValueWriter<Object, Object>> getValueWriters() {
 		if(osgiLookupMethod == null) {
-			// Use the usual ServiceLoader
-			return ServiceLoader.load(ValueWriter.class).stream()
-				.map(ServiceLoader.Provider::get)
-				.map(vw -> (ValueWriter<Object, Object>)vw)
-				.toList();
+			return NON_OSGI_WRITERS;
 		} else {
 			try {
 				return (List<ValueWriter<Object, Object>>)osgiLookupMethod.invoke(null, ValueWriter.class);
@@ -210,5 +246,48 @@ public enum EntityUtil {
 		}
 
 		return "application/octet-stream"; //$NON-NLS-1$
+	}
+	
+	public static boolean needsCountData(final EntityMetadata classMapping, boolean processSpecialText) {
+		if(!processSpecialText && classMapping != null) {
+			boolean requestsCounts = classMapping.fields()
+				.stream()
+				.map(EntityUtil::getNativeField)
+				.map(f -> f.getAnnotation(Column.class))
+				.filter(Objects::nonNull)
+				.map(Column::value)
+				.anyMatch(name ->
+					DominoConstants.FIELD_CHILDCOUNT.equals(name)
+					|| DominoConstants.FIELD_SIBLINGCOUNT.equals(name)
+					|| DominoConstants.FIELD_DESCENDANTCOUNT.equals(name)
+				);
+			if(!requestsCounts) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static Map<String, Map<Class<? extends Annotation>, Annotation>> getFieldAnnotations(final EntityMetadata classMapping) {
+		var result = new TreeMap<String, Map<Class<? extends Annotation>, Annotation>>(String.CASE_INSENSITIVE_ORDER);
+		for(var field : classMapping.fields()) {
+			var nativeField = getNativeField(field);
+			var annotations = nativeField.getAnnotations();
+			var annotationMap = new IdentityHashMap<Class<? extends Annotation>, Annotation>();
+			for(var annotation : annotations) {
+				annotationMap.put(annotation.annotationType(), annotation);
+			}
+			result.put(field.name(), annotationMap);
+		}
+		return result;
+	}
+
+	public static <T extends Annotation> Optional<T> getFieldAnnotation(final EntityInfo entityInfo, final String fieldName, final Class<T> annotation) {
+		var fieldAnnotations = entityInfo.fieldAnnotations().get(fieldName);
+		if(fieldAnnotations != null) {
+			return Optional.ofNullable((T)fieldAnnotations.get(annotation));
+		} else {
+			return Optional.empty();
+		}
 	}
 }

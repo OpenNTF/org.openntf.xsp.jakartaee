@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.openntf.xsp</groupId>
 		<artifactId>xsp-jakartaee</artifactId>
-		<version>3.7.0</version>
+		<version>3.8.0</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
 	<artifactId>it-xsp-jakartaee</artifactId>
@@ -97,19 +97,19 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers</artifactId>
-			<version>2.0.3</version>
+			<version>2.0.5</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers-selenium</artifactId>
-			<version>2.0.3</version>
+			<version>2.0.5</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>testcontainers-postgresql</artifactId>
-			<version>2.0.3</version>
+			<version>2.0.5</version>
 			<scope>test</scope>
 		</dependency>
 		
@@ -145,7 +145,7 @@
 		<dependency>
 			<groupId>org.jsoup</groupId>
 			<artifactId>jsoup</artifactId>
-			<version>1.15.3</version>
+			<version>1.23.2</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -157,7 +157,7 @@
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
-			<version>42.7.11</version>
+			<version>42.7.14</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

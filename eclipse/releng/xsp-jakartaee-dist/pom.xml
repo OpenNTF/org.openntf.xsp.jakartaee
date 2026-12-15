@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>org.openntf.xsp</groupId>
 		<artifactId>xsp-jakartaee</artifactId>
-		<version>3.7.0</version>
+		<version>3.8.0</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
 	<artifactId>xsp-jakartaee-dist</artifactId>
@@ -16,6 +16,12 @@
 		<dependency>
 			<groupId>${project.groupId}</groupId>
 			<artifactId>org.openntf.xsp.jakartaee.updatesite</artifactId>
+			<version>${project.version}</version>
+			<type>zip</type>
+		</dependency>
+		<dependency>
+			<groupId>${project.groupId}</groupId>
+			<artifactId>org.openntf.xsp.jakartaee.source.updatesite</artifactId>
 			<version>${project.version}</version>
 			<type>zip</type>
 		</dependency>
