@@ -1107,25 +1107,25 @@ Fragment-Host:         org.openntf.io.smallrye.open-api-core
                 <dependency>
                     <groupId>com.fasterxml.jackson.core</groupId>
                     <artifactId>jackson-annotations</artifactId>
-                    <version>2.22</version>
+                    <version>2.23</version>
                     <type>jar</type>
                 </dependency>
                 <dependency>
                     <groupId>com.fasterxml.jackson.core</groupId>
                     <artifactId>jackson-core</artifactId>
-                    <version>2.22.4</version>
+                    <version>2.23.1</version>
                     <type>jar</type>
                 </dependency>
                 <dependency>
                     <groupId>com.fasterxml.jackson.core</groupId>
                     <artifactId>jackson-databind</artifactId>
-                    <version>2.22.4</version>
+                    <version>2.23.1</version>
                     <type>jar</type>
                 </dependency>
                 <dependency>
                     <groupId>com.fasterxml.jackson.dataformat</groupId>
                     <artifactId>jackson-dataformat-yaml</artifactId>
-                    <version>2.22.4</version>
+                    <version>2.23.1</version>
                     <type>jar</type>
                 </dependency>
                 <dependency>
@@ -1143,7 +1143,7 @@ Fragment-Host:         org.openntf.io.smallrye.open-api-core
                 <dependency>
                     <groupId>org.jetbrains.kotlin</groupId>
                     <artifactId>kotlin-stdlib</artifactId>
-                    <version>2.4.21</version>
+                    <version>2.5.0</version>
                     <type>jar</type>
                 </dependency>
                 <dependency>
