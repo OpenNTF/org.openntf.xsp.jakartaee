@@ -218,6 +218,11 @@ public class DefaultDominoTemplate extends AbstractSemiStructuredTemplate implem
 	public OffsetDateTime queryLastModified() {
 		return manager().queryLastModified();
 	}
+	
+	@Override
+	public boolean inViewById(String viewName, String id) {
+		return manager().inViewById(viewName, id);
+	}
 
 	private <T> UnaryOperator<T> toUnary(final Consumer<T> consumer) {
 		return t -> {

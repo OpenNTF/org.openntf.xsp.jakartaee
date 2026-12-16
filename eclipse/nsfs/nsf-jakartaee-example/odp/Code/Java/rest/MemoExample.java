@@ -55,4 +55,12 @@ public class MemoExample {
 	public Memo send(Memo memo, @QueryParam("save") boolean save) {
 		return memoRepository.send(memo, false, false, save);
 	}
+	
+	@Path("mailfileInView")
+	@GET
+	@Produces(MediaType.TEXT_PLAIN)
+	public boolean isInViewInMailfile(@NotEmpty @QueryParam("viewName") String viewName, @NotEmpty @QueryParam("id") String id) {
+		String cleanViewName = viewName.replace('+', ' ');
+		return mailfileMemoRepository.inViewById(cleanViewName, id);
+	}
 }

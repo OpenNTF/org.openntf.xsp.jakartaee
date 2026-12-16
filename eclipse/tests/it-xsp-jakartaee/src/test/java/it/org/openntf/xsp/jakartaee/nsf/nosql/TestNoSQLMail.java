@@ -17,11 +17,14 @@ package it.org.openntf.xsp.jakartaee.nsf.nosql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -37,6 +40,7 @@ import it.org.openntf.xsp.jakartaee.providers.MainAndModuleProvider;
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
+import jakarta.json.JsonString;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;
@@ -94,6 +98,7 @@ public class TestNoSQLMail extends AbstractWebClientTest {
 			}
 			TimeUnit.SECONDS.sleep(1);
 			// Check to make sure it's stored in the target
+			String targetUnid;
 			{
 				WebTarget target = client.target(getRestUrl(null, db) + "/memo/mailfile?subject=" + URLEncoder.encode(subject, StandardCharsets.UTF_8));
 				Response response = target.request().get();
@@ -102,6 +107,46 @@ public class TestNoSQLMail extends AbstractWebClientTest {
 				assertFalse(results.isEmpty());
 				JsonObject memo = results.getJsonObject(0);
 				assertEquals(subject, memo.getString("subject", null), () -> "Mismatch with response " + results);
+				JsonArray folderRefs = memo.getJsonArray("folderRefs");
+				assertNotNull(folderRefs, "Expected mail to have a folderRefs array: " + memo);
+				List<String> folderRefsVals = folderRefs.getValuesAs(JsonString.class).stream()
+					.map(JsonString::getString)
+					.toList();
+				assertIterableEquals(List.of("($Inbox)"), folderRefsVals);
+				targetUnid = memo.getString("documentId");
+				assertNotNull(targetUnid);
+			}
+			// Make sure the is-in-view check works
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=" + URLEncoder.encode("$Inbox", StandardCharsets.UTF_8) + "&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("true", responseText);
+			}
+			// Make sure it returns false for a fake ID
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=" + URLEncoder.encode("$Inbox", StandardCharsets.UTF_8) + "&id=00000000000000000000000000000000");
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
+			}
+			// Make sure it returns false for a fake view
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=fakeview&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
+			}
+			// Make sure it returns false for a view it's not in
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=Follow%20Up&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
 			}
 		}
 		

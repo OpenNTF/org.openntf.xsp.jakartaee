@@ -207,6 +207,15 @@ public enum DominoConstants {
 	 * @since 3.3.0
 	 */
 	public static final String FIELD_PARENTUNID = "$REF"; //$NON-NLS-1$
+	/**
+	 * The field used to request storage of the folder references for a given
+	 * document, currently {@value #FIELD_FOLDERREFERENCES}.
+	 * 
+	 * <p>This value will be a List of Strings and requires folder-reference tracking
+	 * to be enabled for the database.</p>
+	 * @since 3.8.0
+	 */
+	public static final String FIELD_FOLDERREFERENCES = "@folderreferences"; //$NON-NLS-1$
 
 	/**
 	 * Options used when converting composite data to HTML. This list is based
@@ -273,7 +282,8 @@ public enum DominoConstants {
 			FIELD_NOTENAME,
 			FIELD_PROFILENAME,
 			FIELD_USERNAME,
-			FIELD_PROFILEKEY
+			FIELD_PROFILEKEY,
+			FIELD_FOLDERREFERENCES
 		));
 		SYSTEM_FIELDS = Collections.unmodifiableSet(systemFields);
 

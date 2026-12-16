@@ -18,6 +18,7 @@ package model;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.openntf.xsp.jakarta.nosql.communication.driver.DominoConstants;
 import org.openntf.xsp.jakarta.nosql.mapping.extension.DominoRepository;
 import org.openntf.xsp.jakarta.nosql.mapping.extension.RepositoryProvider;
 
@@ -30,7 +31,8 @@ public record Memo(
 	@Id String documentId,
 	@Column String subject,
 	@Column String body,
-	@Column List<String> sendTo
+	@Column List<String> sendTo,
+	@Column(DominoConstants.FIELD_FOLDERREFERENCES) List<String> folderRefs
 ) {
 	@RepositoryProvider("devMail")
 	public interface MailfileRepository extends DominoRepository<Memo, String> {
