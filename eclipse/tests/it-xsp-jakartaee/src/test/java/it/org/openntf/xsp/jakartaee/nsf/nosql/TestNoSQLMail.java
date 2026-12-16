@@ -98,6 +98,7 @@ public class TestNoSQLMail extends AbstractWebClientTest {
 			}
 			TimeUnit.SECONDS.sleep(1);
 			// Check to make sure it's stored in the target
+			String targetUnid;
 			{
 				WebTarget target = client.target(getRestUrl(null, db) + "/memo/mailfile?subject=" + URLEncoder.encode(subject, StandardCharsets.UTF_8));
 				Response response = target.request().get();
@@ -112,6 +113,40 @@ public class TestNoSQLMail extends AbstractWebClientTest {
 					.map(JsonString::getString)
 					.toList();
 				assertIterableEquals(List.of("($Inbox)"), folderRefsVals);
+				targetUnid = memo.getString("documentId");
+				assertNotNull(targetUnid);
+			}
+			// Make sure the is-in-view check works
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=" + URLEncoder.encode("$Inbox", StandardCharsets.UTF_8) + "&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("true", responseText);
+			}
+			// Make sure it returns false for a fake ID
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=" + URLEncoder.encode("$Inbox", StandardCharsets.UTF_8) + "&id=00000000000000000000000000000000");
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
+			}
+			// Make sure it returns false for a fake view
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=fakeview&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
+			}
+			// Make sure it returns false for a view it's not in
+			{
+				var target = client.target(getRestUrl(null, db) + "/memo/mailfileInView?viewName=Follow%20Up&id=" + targetUnid);
+				Response response = target.request().get();
+				checkResponse(200, response);
+				var responseText = response.readEntity(String.class);
+				assertEquals("false", responseText);
 			}
 		}
 		

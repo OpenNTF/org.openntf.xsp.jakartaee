@@ -231,4 +231,14 @@ public interface DominoDocumentManager extends DatabaseManager {
      * @since 3.6.0
      */
     OffsetDateTime queryLastModified();
+
+    /**
+     * Determines whether an entity with the given ID is present in the named view or folder.
+     * 
+     * @param viewName the name of the view or folder to query
+     * @param id the unique ID of the entity
+     * @return {@code true} if the entity is present in the view; {@code false} otherwise
+     * @since 3.8.0
+     */
+    boolean inViewById(String viewName, String id);
 }

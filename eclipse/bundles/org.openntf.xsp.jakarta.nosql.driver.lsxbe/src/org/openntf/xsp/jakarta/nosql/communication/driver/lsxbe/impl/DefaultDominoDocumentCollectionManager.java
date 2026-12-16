@@ -876,6 +876,31 @@ public class DefaultDominoDocumentCollectionManager extends AbstractDominoDocume
 			throw new UncheckedNotesException(e);
 		}
 	}
+	
+	@Override
+	public boolean inViewById(String viewName, String id) {
+		try {
+			var database = supplier.get();
+			var doc = database.getDocumentByUNID(id);
+			var view = database.getView(viewName);
+			if(view == null) {
+				return false;
+			}
+			var vec = view.getAllEntries();
+			return vec.contains(doc);
+		} catch(NotesException e) {
+			switch(e.id) {
+			case 0xFFB:
+				// "Invalid universal id"
+				return false;
+			case 0x1214:
+				// "The specified note or notes do not exist in the collection's parent database"
+				return false;
+			default:
+				throw new UncheckedNotesException(e);
+			}
+		}
+	}
 
 	@Override
 	public void close() {

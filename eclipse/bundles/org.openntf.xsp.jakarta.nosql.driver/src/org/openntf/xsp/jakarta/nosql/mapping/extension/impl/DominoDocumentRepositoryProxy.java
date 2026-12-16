@@ -81,6 +81,7 @@ public class DominoDocumentRepositoryProxy<T, K> extends AbstractSemiStructuredR
 	private static final Method queryEffectiveAccess;
 	private static final Method send;
 	private static final Method queryLastModified;
+	private static final Method inViewById;
 
 	static {
 		try {
@@ -103,6 +104,7 @@ public class DominoDocumentRepositoryProxy<T, K> extends AbstractSemiStructuredR
 			queryEffectiveAccess = DominoRepository.class.getDeclaredMethod("queryEffectiveAccess"); //$NON-NLS-1$
 			send = DominoRepository.class.getDeclaredMethod("send", Object.class, boolean.class, boolean.class, boolean.class); //$NON-NLS-1$
 			queryLastModified = DominoRepository.class.getDeclaredMethod("queryLastModified"); //$NON-NLS-1$
+			inViewById = DominoRepository.class.getDeclaredMethod("inViewById", String.class, String.class); //$NON-NLS-1$
 		} catch (NoSuchMethodException | SecurityException e) {
 			throw new RuntimeException(e);
 		}
@@ -311,6 +313,10 @@ public class DominoDocumentRepositoryProxy<T, K> extends AbstractSemiStructuredR
 		
 		if(method.equals(queryLastModified)) {
 			return template.queryLastModified();
+		}
+		
+		if(method.equals(inViewById)) {
+			return template.inViewById((String)args[0], (String)args[1]);
 		}
 
 		try {
