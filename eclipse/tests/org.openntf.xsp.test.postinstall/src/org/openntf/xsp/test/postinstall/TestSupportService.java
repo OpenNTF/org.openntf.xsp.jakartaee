@@ -51,6 +51,11 @@ public class TestSupportService extends HttpService {
 			
 			Session session = NotesFactory.createSession();
 			try {
+
+				// Enable folder references for our test user's mail DB specially
+				Database mailDb = session.getDatabase("", "dev/jakartamail.nsf");
+				mailDb.setFolderReferencesEnabled(true);
+				
 				for(int i = 0; i < applications.size(); i++) {
 					JsonObject dbConfig = applications.getJsonObject(i);
 					String nsfName = dbConfig.getString("filePath");

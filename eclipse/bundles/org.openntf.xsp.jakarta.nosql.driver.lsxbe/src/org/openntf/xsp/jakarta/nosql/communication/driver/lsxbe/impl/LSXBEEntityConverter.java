@@ -845,6 +845,15 @@ public class LSXBEEntityConverter extends AbstractEntityConverter {
 				if(fieldNames.containsKey(DominoConstants.FIELD_FTSEARCHSCORE)) {
 					result.add(Element.of(DominoConstants.FIELD_FTSEARCHSCORE, doc.getFTSearchScore()));
 				}
+				if(fieldNames.containsKey(DominoConstants.FIELD_FOLDERREFERENCES)) {
+					List<?> folderReferences;
+					if(database.getFolderReferencesEnabled()) {
+						folderReferences = doc.getFolderReferences();
+					} else {
+						folderReferences = List.of();
+					}
+					result.add(Element.of(DominoConstants.FIELD_FOLDERREFERENCES, folderReferences));
+				}
 
 				if(fieldNames.containsKey(DominoConstants.FIELD_ATTACHMENTS)) {
 					List<String> attachmentNames = session.evaluate(" @AttachmentNames ", doc); //$NON-NLS-1$
